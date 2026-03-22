@@ -1,28 +1,28 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
-import { Plus, Clock, CheckCircle, ArrowRight, Printer, CreditCard, History, User as UserIcon, Bell } from 'lucide-react';
+import { Plus, Clock, CheckCircle, Printer, CreditCard, History, Copy } from 'lucide-react';
 import { useApp } from '../store';
-import { OrderStatus, PaymentStatus } from '../types';
+import { OrderStatus } from '../types';
 import { cn, formatCurrency } from '../utils';
 import { motion } from 'motion/react';
 
 export const Dashboard = () => {
   const { user, orders } = useApp();
-  const userOrders = orders.filter(o => o.customerEmail === user?.email);
+  const userOrders = orders;
   const activeOrders = userOrders.filter(o => o.orderStatus !== OrderStatus.COMPLETED && o.orderStatus !== OrderStatus.CANCELLED);
   const recentOrders = userOrders.filter(o => o.orderStatus === OrderStatus.COMPLETED || o.orderStatus === OrderStatus.CANCELLED).slice(0, 5);
 
   return (
-    <div className="space-y-12 pb-20">
+    <div className="space-y-8 pb-12 sm:space-y-12 sm:pb-20">
       {/* Welcome Header */}
-      <header className="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+      <header className="flex flex-col justify-between gap-4 md:flex-row md:items-center md:gap-6">
         <div className="space-y-2">
-          <h1 className="text-3xl font-black text-slate-900">Welcome back, {user?.name}!</h1>
-          <p className="text-slate-500 font-medium">You have {activeOrders.length} active print orders today.</p>
+          <h1 className="text-2xl font-black text-slate-900 sm:text-3xl">Welcome back, {user?.name}!</h1>
+          <p className="text-sm font-medium text-slate-500 sm:text-base">You have {activeOrders.length} active print orders today.</p>
         </div>
         <Link
           to="/create-order"
-          className="px-8 py-4 bg-indigo-600 text-white rounded-2xl font-bold hover:bg-indigo-700 transition-colors shadow-xl shadow-indigo-100 flex items-center gap-2 group"
+          className="group flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3.5 font-bold text-white shadow-xl shadow-indigo-100 transition-colors hover:bg-indigo-700 sm:w-auto sm:px-8 sm:py-4"
         >
           <Plus className="w-5 h-5 group-hover:rotate-90 transition-transform" />
           New Print Order
@@ -30,59 +30,59 @@ export const Dashboard = () => {
       </header>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-6">
+      <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-6 lg:grid-cols-4">
         {[
           { label: 'Total Orders', value: userOrders.length, icon: History, color: 'indigo' },
           { label: 'Active Jobs', value: activeOrders.length, icon: Clock, color: 'amber' },
           { label: 'Completed', value: userOrders.filter(o => o.orderStatus === OrderStatus.COMPLETED).length, icon: CheckCircle, color: 'green' },
           { label: 'Total Spent', value: formatCurrency(userOrders.reduce((acc, o) => acc + o.estimatedTotal, 0)), icon: CreditCard, color: 'purple' },
         ].map((stat, idx) => (
-          <div key={idx} className="bg-white p-6 rounded-3xl border border-slate-100 shadow-sm flex items-center gap-6">
+          <div key={idx} className="flex items-center gap-3 rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-sm sm:gap-6 sm:rounded-3xl sm:p-6">
             <div className={cn(
-              "w-12 h-12 rounded-2xl flex items-center justify-center",
+              "flex h-10 w-10 items-center justify-center rounded-xl sm:h-12 sm:w-12 sm:rounded-2xl",
               stat.color === 'indigo' ? "bg-indigo-50 text-indigo-600" :
               stat.color === 'amber' ? "bg-amber-50 text-amber-600" :
               stat.color === 'green' ? "bg-green-50 text-green-600" :
               "bg-purple-50 text-purple-600"
             )}>
-              <stat.icon className="w-6 h-6" />
+              <stat.icon className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
-            <div>
-              <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">{stat.label}</p>
-              <p className="text-xl font-black text-slate-900">{stat.value}</p>
+            <div className="min-w-0">
+              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 sm:text-xs sm:tracking-widest">{stat.label}</p>
+              <p className="truncate text-base font-black text-slate-900 sm:text-xl">{stat.value}</p>
             </div>
           </div>
         ))}
       </div>
 
       {/* Active Orders */}
-      <section className="space-y-6">
-        <div className="flex justify-between items-center">
-          <h2 className="text-2xl font-black text-slate-900">Active Orders</h2>
+      <section className="space-y-4 sm:space-y-6">
+        <div className="flex items-center justify-between gap-3">
+          <h2 className="text-xl font-black text-slate-900 sm:text-2xl">Active Orders</h2>
           <Link to="/track" className="text-indigo-600 font-bold text-sm hover:underline">View All</Link>
         </div>
         
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2 lg:grid-cols-3">
           {activeOrders.length > 0 ? activeOrders.map((order) => (
             <motion.div
               key={order.id}
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              className="bg-white p-6 rounded-[2rem] border border-slate-100 shadow-lg space-y-6 group hover:border-indigo-200 transition-all"
+              className="group space-y-4 rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-lg transition-all hover:border-indigo-200 sm:space-y-6 sm:rounded-[2rem] sm:p-6"
             >
               <div className="flex justify-between items-start">
                 <div className="space-y-1">
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">#{order.referenceNumber}</p>
-                  <h3 className="font-bold text-slate-900 truncate max-w-[150px]">{order.fileName || 'Untitled Order'}</h3>
+                  <h3 className="max-w-full truncate text-sm font-bold text-slate-900 sm:text-base">{order.fileName || 'Untitled Order'}</h3>
                 </div>
                 <div className="text-right">
                   <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Queue</p>
-                  <p className="text-xl font-black text-indigo-600">#{order.queueNumber}</p>
+                  <p className="text-lg font-black text-indigo-600 sm:text-xl">#{order.queueNumber}</p>
                 </div>
               </div>
 
-              <div className="flex items-center gap-4 py-4 border-y border-slate-50">
-                <div className="w-10 h-10 bg-slate-50 rounded-xl flex items-center justify-center text-slate-400">
+              <div className="flex items-center gap-3 border-y border-slate-50 py-3 sm:gap-4 sm:py-4">
+                <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-50 text-slate-400">
                   <Printer className="w-5 h-5" />
                 </div>
                 <div className="flex-1">
@@ -103,24 +103,58 @@ export const Dashboard = () => {
                 >
                   Track
                 </Link>
-                <button className="px-4 py-3 bg-slate-50 text-slate-400 rounded-xl hover:text-slate-600 transition-colors">
-                  <Bell className="w-5 h-5" />
+                <button
+                  onClick={() => void navigator.clipboard.writeText(order.referenceNumber)}
+                  className="px-4 py-3 bg-slate-50 text-slate-400 rounded-xl hover:text-slate-600 transition-colors"
+                  title="Copy reference number"
+                >
+                  <Copy className="w-5 h-5" />
                 </button>
               </div>
             </motion.div>
           )) : (
-            <div className="col-span-full py-20 bg-white rounded-[2rem] border border-dashed border-slate-200 text-center space-y-4">
-              <Printer className="w-16 h-16 text-slate-100 mx-auto" />
-              <p className="text-slate-400 font-medium">No active orders found. Start your first print job!</p>
+            <div className="col-span-full space-y-4 rounded-[1.5rem] border border-dashed border-slate-200 bg-white py-12 text-center sm:rounded-[2rem] sm:py-20">
+              <Printer className="mx-auto h-14 w-14 text-slate-100 sm:h-16 sm:w-16" />
+              <p className="px-6 text-sm font-medium text-slate-400 sm:text-base">No active orders found. Start your first print job!</p>
             </div>
           )}
         </div>
       </section>
 
       {/* Recent History */}
-      <section className="space-y-6">
-        <h2 className="text-2xl font-black text-slate-900">Recent History</h2>
-        <div className="bg-white rounded-[2rem] border border-slate-100 shadow-sm overflow-hidden">
+      <section className="space-y-4 sm:space-y-6">
+        <h2 className="text-xl font-black text-slate-900 sm:text-2xl">Recent History</h2>
+        <div className="space-y-3 md:hidden">
+          {recentOrders.length > 0 ? recentOrders.map((order) => (
+            <div key={order.id} className="space-y-3 rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-sm">
+              <div className="space-y-1">
+                <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">{order.referenceNumber}</p>
+                <p className="text-sm font-bold text-slate-900">{order.fileName || 'Untitled'}</p>
+              </div>
+              <div className="grid grid-cols-2 gap-3 text-sm">
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Date</p>
+                  <p className="font-semibold text-slate-700">{new Date(order.submittedAt).toLocaleDateString()}</p>
+                </div>
+                <div>
+                  <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Amount</p>
+                  <p className="font-semibold text-slate-700">{formatCurrency(order.estimatedTotal)}</p>
+                </div>
+              </div>
+              <span className={cn(
+                "inline-flex rounded-full px-2.5 py-1 text-[10px] font-black uppercase",
+                order.orderStatus === OrderStatus.COMPLETED ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"
+              )}>
+                {order.orderStatus}
+              </span>
+            </div>
+          )) : (
+            <div className="rounded-[1.5rem] border border-dashed border-slate-200 bg-white px-4 py-8 text-center text-sm font-medium italic text-slate-300">
+              No order history yet.
+            </div>
+          )}
+        </div>
+        <div className="hidden overflow-x-auto rounded-[2rem] border border-slate-100 bg-white shadow-sm md:block">
           <table className="w-full text-left">
             <thead>
               <tr className="bg-slate-50 border-b border-slate-100">

@@ -1,63 +1,143 @@
-import React, { useState, useEffect } from 'react';
-import { useLocation, Link } from 'react-router-dom';
-import { Search, History, Clock, Printer, CheckCircle, ArrowRight, User, CreditCard, Info, AlertCircle } from 'lucide-react';
+import React, { useEffect, useState } from 'react';
+import { AnimatePresence, motion } from 'motion/react';
+import {
+  AlertCircle,
+  CreditCard,
+  History,
+  Printer,
+  Search,
+  Trash2,
+  User,
+} from 'lucide-react';
+import { Link, useLocation } from 'react-router-dom';
+import { ORDER_STATUS_FLOW } from '../constants';
 import { useApp } from '../store';
-import { OrderStatus, PaymentStatus } from '../types';
+import { Order, PaymentStatus } from '../types';
 import { cn, formatCurrency } from '../utils';
-import { motion, AnimatePresence } from 'motion/react';
 
 export const OrderTracking = () => {
   const location = useLocation();
-  const { orders } = useApp();
-  const [searchRef, setSearchRef] = useState(location.state?.referenceNumber || '');
-  const [foundOrder, setFoundOrder] = useState(orders.find(o => o.referenceNumber === searchRef) || null);
+  const { guestReferences, removeGuestReference, trackOrder, user } = useApp();
+  const [searchRef, setSearchRef] = useState(
+    location.state?.referenceNumber || guestReferences[0]?.referenceNumber || '',
+  );
+  const [foundOrder, setFoundOrder] = useState<Order | null>(null);
+  const [hasSearched, setHasSearched] = useState(false);
+  const [isSearching, setIsSearching] = useState(false);
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    const order = orders.find(o => o.referenceNumber.toUpperCase() === searchRef.toUpperCase());
-    setFoundOrder(order || null);
+  useEffect(() => {
+    const routedReference = location.state?.referenceNumber;
+    if (!routedReference) {
+      return;
+    }
+
+    setSearchRef(routedReference);
+    void performSearch(routedReference);
+  }, [location.state?.referenceNumber]);
+
+  useEffect(() => {
+    if (location.state?.referenceNumber || hasSearched || !guestReferences[0]?.referenceNumber) {
+      return;
+    }
+
+    void performSearch(guestReferences[0].referenceNumber);
+  }, [guestReferences, hasSearched, location.state?.referenceNumber]);
+
+  async function performSearch(referenceNumber: string) {
+    const trimmed = referenceNumber.trim();
+    if (!trimmed) {
+      setFoundOrder(null);
+      setHasSearched(false);
+      return;
+    }
+
+    setIsSearching(true);
+    const order = await trackOrder(trimmed);
+    setFoundOrder(order);
+    setHasSearched(true);
+    setIsSearching(false);
+  }
+
+  const handleSearch = async (event: React.FormEvent) => {
+    event.preventDefault();
+    await performSearch(searchRef);
   };
 
-  const statuses = [
-    OrderStatus.SUBMITTED,
-    OrderStatus.UNDER_REVIEW,
-    OrderStatus.PENDING_PAYMENT,
-    OrderStatus.READY_TO_PRINT,
-    OrderStatus.PRINTING,
-    OrderStatus.READY_FOR_PICKUP,
-    OrderStatus.COMPLETED,
-  ];
-
-  const currentStatusIndex = foundOrder ? statuses.indexOf(foundOrder.orderStatus) : -1;
+  const currentStatusIndex = foundOrder ? ORDER_STATUS_FLOW.indexOf(foundOrder.orderStatus) : -1;
 
   return (
-    <div className="max-w-4xl mx-auto py-12 space-y-12">
-      {/* Search Section */}
-      <section className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-xl shadow-slate-200/50 space-y-8">
-        <div className="text-center space-y-2">
-          <h2 className="text-3xl font-black text-slate-900">Track Your Order</h2>
-          <p className="text-slate-500 font-medium">Enter your reference number to see real-time updates.</p>
+    <div className="mx-auto max-w-4xl space-y-8 py-4 sm:space-y-12 sm:py-12">
+      <section className="space-y-6 rounded-[1.75rem] border border-slate-100 bg-white p-4 shadow-xl shadow-slate-200/50 sm:space-y-8 sm:rounded-[2.5rem] sm:p-8">
+        <div className="space-y-2 text-center">
+          <h2 className="text-2xl font-black text-slate-900 sm:text-3xl">Track Your Order</h2>
+          <p className="text-sm font-medium text-slate-500 sm:text-base">
+            Enter your reference number to see the latest order details from PrintFlow.
+          </p>
         </div>
 
-        <form onSubmit={handleSearch} className="relative max-w-lg mx-auto">
+        <form onSubmit={handleSearch} className="relative mx-auto flex max-w-lg flex-col gap-3 sm:block">
           <input
             type="text"
             value={searchRef}
-            onChange={e => setSearchRef(e.target.value)}
+            onChange={(event) => setSearchRef(event.target.value)}
             placeholder="PF-XXXXXXX"
-            className="w-full pl-14 pr-32 py-5 bg-slate-50 border border-slate-200 rounded-[2rem] text-lg font-black tracking-widest focus:ring-4 focus:ring-indigo-500/10 focus:border-indigo-500 outline-none transition-all uppercase placeholder:normal-case placeholder:font-medium placeholder:tracking-normal"
+            className="w-full rounded-[1.5rem] border border-slate-200 bg-slate-50 py-4 pl-12 pr-4 text-base font-black uppercase tracking-widest outline-none transition-all placeholder:normal-case placeholder:font-medium placeholder:tracking-normal focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 sm:rounded-[2rem] sm:py-5 sm:pl-14 sm:pr-32 sm:text-lg"
           />
-          <Search className="absolute left-5 top-1/2 -translate-y-1/2 text-slate-400 w-6 h-6" />
+          <Search className="absolute left-4 top-[1.15rem] h-5 w-5 text-slate-400 sm:left-5 sm:top-1/2 sm:h-6 sm:w-6 sm:-translate-y-1/2" />
           <button
             type="submit"
-            className="absolute right-3 top-1/2 -translate-y-1/2 px-6 py-3 bg-indigo-600 text-white rounded-[1.5rem] font-bold hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-100"
+            disabled={isSearching}
+            className="w-full rounded-xl bg-indigo-600 px-6 py-3 font-bold text-white shadow-lg shadow-indigo-100 transition-colors hover:bg-indigo-700 disabled:opacity-60 sm:absolute sm:right-3 sm:top-1/2 sm:w-auto sm:-translate-y-1/2 sm:rounded-[1.5rem]"
           >
-            Track
+            {isSearching ? 'Searching...' : 'Track'}
           </button>
         </form>
+
+        {guestReferences.length > 0 && (
+          <div className="space-y-4">
+            <div className="flex items-center justify-between gap-4">
+              <p className="text-sm font-bold text-slate-700">Saved on this device</p>
+              {!user && (
+                <Link to="/guest" className="text-xs font-bold text-indigo-600 hover:underline">
+                  Create another guest order
+                </Link>
+              )}
+            </div>
+            <div className="grid grid-cols-1 gap-3 md:grid-cols-2">
+              {guestReferences.map((reference) => (
+                <div
+                  key={reference.referenceNumber}
+                  className="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50 px-4 py-4"
+                >
+                  <button
+                    onClick={() => {
+                      setSearchRef(reference.referenceNumber);
+                      void performSearch(reference.referenceNumber);
+                    }}
+                    className="flex-1 text-left"
+                  >
+                    <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
+                      Reference
+                    </p>
+                    <p className="text-sm font-black text-slate-900">{reference.referenceNumber}</p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      Queue #{reference.queueNumber} | {formatCurrency(reference.estimatedTotal)}
+                    </p>
+                  </button>
+                  <button
+                    onClick={() => removeGuestReference(reference.referenceNumber)}
+                    className="rounded-xl p-2 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-500"
+                    title="Remove saved reference"
+                  >
+                    <Trash2 className="h-4 w-4" />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
       </section>
 
-      {/* Order Status Section */}
       <AnimatePresence mode="wait">
         {foundOrder ? (
           <motion.div
@@ -65,40 +145,103 @@ export const OrderTracking = () => {
             initial={{ opacity: 0, y: 20 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: -20 }}
-            className="space-y-8"
+            className="space-y-6 sm:space-y-8"
           >
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
-              {/* Main Info */}
-              <div className="md:col-span-2 bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-lg space-y-12">
-                <div className="flex justify-between items-start">
+            <div className="grid grid-cols-1 gap-4 sm:gap-8 md:grid-cols-3">
+              <div className="space-y-8 rounded-[1.75rem] border border-slate-100 bg-white p-4 shadow-lg sm:space-y-12 sm:rounded-[2.5rem] sm:p-8 md:col-span-2">
+                <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
                   <div className="space-y-1">
-                    <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Current Status</p>
-                    <h3 className="text-2xl font-black text-indigo-600">{foundOrder.orderStatus}</h3>
+                    <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
+                      Current Status
+                    </p>
+                    <h3 className="text-xl font-black text-indigo-600 sm:text-2xl">
+                      {foundOrder.orderStatus}
+                    </h3>
                   </div>
-                  <div className="text-right space-y-1">
-                    <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Queue Number</p>
-                    <p className="text-4xl font-black text-slate-900">#{foundOrder.queueNumber}</p>
+                  <div className="space-y-1 text-left sm:text-right">
+                    <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
+                      Queue Number
+                    </p>
+                    <p className="text-3xl font-black text-slate-900 sm:text-4xl">#{foundOrder.queueNumber}</p>
                   </div>
                 </div>
 
-                {/* Status Timeline */}
-                <div className="relative pt-8 pb-12">
-                  <div className="absolute top-1/2 left-0 right-0 h-1 bg-slate-100 -translate-y-1/2 rounded-full" />
-                  <div 
-                    className="absolute top-1/2 left-0 h-1 bg-indigo-600 -translate-y-1/2 rounded-full transition-all duration-1000"
-                    style={{ width: `${(currentStatusIndex / (statuses.length - 1)) * 100}%` }}
+                <div className="space-y-4 sm:hidden">
+                  {ORDER_STATUS_FLOW.map((status, index) => (
+                    <div key={status} className="flex items-start gap-3">
+                      <div className="flex flex-col items-center">
+                        <div
+                          className={cn(
+                            'mt-0.5 h-4 w-4 rounded-full border-4',
+                            index <= currentStatusIndex
+                              ? 'border-indigo-100 bg-indigo-600'
+                              : 'border-slate-200 bg-white',
+                          )}
+                        />
+                        {index < ORDER_STATUS_FLOW.length - 1 && (
+                          <div
+                            className={cn(
+                              'mt-2 h-7 w-0.5',
+                              index < currentStatusIndex ? 'bg-indigo-600' : 'bg-slate-200',
+                            )}
+                          />
+                        )}
+                      </div>
+                      <div className="pb-3">
+                        <p
+                          className={cn(
+                            'text-sm font-bold',
+                            index === currentStatusIndex
+                              ? 'text-indigo-600'
+                              : index < currentStatusIndex
+                                ? 'text-slate-700'
+                                : 'text-slate-400',
+                          )}
+                        >
+                          {status}
+                        </p>
+                        <p className="text-xs text-slate-400">
+                          {index < currentStatusIndex
+                            ? 'Completed'
+                            : index === currentStatusIndex
+                              ? 'Current stage'
+                              : 'Upcoming'}
+                        </p>
+                      </div>
+                    </div>
+                  ))}
+                </div>
+
+                <div className="relative hidden pb-12 pt-8 sm:block">
+                  <div className="absolute left-0 right-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-slate-100" />
+                  <div
+                    className="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-indigo-600 transition-all duration-1000"
+                    style={{
+                      width:
+                        currentStatusIndex >= 0
+                          ? `${(currentStatusIndex / (ORDER_STATUS_FLOW.length - 1)) * 100}%`
+                          : '0%',
+                    }}
                   />
                   <div className="relative flex justify-between">
-                    {statuses.map((status, idx) => (
+                    {ORDER_STATUS_FLOW.map((status, index) => (
                       <div key={status} className="flex flex-col items-center gap-3">
-                        <div className={cn(
-                          "w-5 h-5 rounded-full border-4 transition-all duration-500 z-10",
-                          idx <= currentStatusIndex ? "bg-indigo-600 border-indigo-100 scale-125" : "bg-white border-slate-200"
-                        )} />
-                        <span className={cn(
-                          "absolute top-8 text-[10px] font-bold uppercase tracking-tighter whitespace-nowrap transition-all duration-500",
-                          idx === currentStatusIndex ? "text-indigo-600 opacity-100" : "text-slate-300 opacity-0 md:opacity-100"
-                        )}>
+                        <div
+                          className={cn(
+                            'z-10 h-5 w-5 rounded-full border-4 transition-all duration-500',
+                            index <= currentStatusIndex
+                              ? 'scale-125 border-indigo-100 bg-indigo-600'
+                              : 'border-slate-200 bg-white',
+                          )}
+                        />
+                        <span
+                          className={cn(
+                            'absolute top-8 whitespace-nowrap text-[10px] font-bold uppercase tracking-tighter transition-all duration-500',
+                            index === currentStatusIndex
+                              ? 'text-indigo-600 opacity-100'
+                              : 'text-slate-300 opacity-0 md:opacity-100',
+                          )}
+                        >
                           {status}
                         </span>
                       </div>
@@ -106,75 +249,102 @@ export const OrderTracking = () => {
                   </div>
                 </div>
 
-                <div className="grid grid-cols-2 gap-8 pt-8 border-t border-slate-100">
+                <div className="grid grid-cols-1 gap-5 border-t border-slate-100 pt-6 sm:grid-cols-2 sm:gap-8 sm:pt-8">
                   <div className="space-y-1">
-                    <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Estimated Waiting Time</p>
-                    <p className="text-lg font-black text-slate-700">~15 Minutes</p>
+                    <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
+                      Submitted
+                    </p>
+                    <p className="text-base font-black text-slate-700 sm:text-lg">
+                      {new Date(foundOrder.submittedAt).toLocaleString()}
+                    </p>
                   </div>
-                  <div className="space-y-1 text-right">
-                    <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Orders Ahead</p>
-                    <p className="text-lg font-black text-slate-700">3 Customers</p>
+                  <div className="space-y-1 text-left sm:text-right">
+                    <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
+                      Last Updated
+                    </p>
+                    <p className="text-base font-black text-slate-700 sm:text-lg">
+                      {new Date(foundOrder.updatedAt || foundOrder.submittedAt).toLocaleString()}
+                    </p>
                   </div>
                 </div>
               </div>
 
-              {/* Order Summary Sidebar */}
-              <div className="bg-white p-8 rounded-[2.5rem] border border-slate-100 shadow-lg space-y-8">
-                <h4 className="font-bold text-slate-900 pb-4 border-b border-slate-100">Order Summary</h4>
-                
-                <div className="space-y-6">
-                  <div className="flex items-center gap-4">
-                    <div className="w-10 h-10 bg-slate-50 rounded-xl flex items-center justify-center text-slate-400">
-                      <User className="w-5 h-5" />
+              <div className="space-y-6 rounded-[1.75rem] border border-slate-100 bg-white p-4 shadow-lg sm:space-y-8 sm:rounded-[2.5rem] sm:p-8">
+                <h4 className="border-b border-slate-100 pb-4 font-bold text-slate-900">
+                  Order Summary
+                </h4>
+
+                <div className="space-y-5 sm:space-y-6">
+                  <div className="flex items-center gap-3 sm:gap-4">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-50 text-slate-400">
+                      <User className="h-5 w-5" />
                     </div>
                     <div>
-                      <p className="text-xs text-slate-400 font-bold">Customer</p>
+                      <p className="text-xs font-bold text-slate-400">Customer</p>
                       <p className="text-sm font-bold text-slate-700">{foundOrder.customerName}</p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-4">
-                    <div className="w-10 h-10 bg-slate-50 rounded-xl flex items-center justify-center text-slate-400">
-                      <Printer className="w-5 h-5" />
+                  <div className="flex items-center gap-3 sm:gap-4">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-50 text-slate-400">
+                      <Printer className="h-5 w-5" />
                     </div>
                     <div>
-                      <p className="text-xs text-slate-400 font-bold">Print Settings</p>
-                      <p className="text-sm font-bold text-slate-700">{foundOrder.settings.paperSize} • {foundOrder.settings.colorMode}</p>
+                      <p className="text-xs font-bold text-slate-400">Print Settings</p>
+                      <p className="text-sm font-bold text-slate-700">
+                        {foundOrder.settings.paperSize} | {foundOrder.settings.colorMode}
+                      </p>
                     </div>
                   </div>
-                  <div className="flex items-center gap-4">
-                    <div className="w-10 h-10 bg-slate-50 rounded-xl flex items-center justify-center text-slate-400">
-                      <CreditCard className="w-5 h-5" />
+                  <div className="flex items-center gap-3 sm:gap-4">
+                    <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-slate-50 text-slate-400">
+                      <CreditCard className="h-5 w-5" />
                     </div>
                     <div>
-                      <p className="text-xs text-slate-400 font-bold">Payment Status</p>
-                      <span className={cn(
-                        "text-[10px] font-black uppercase px-2 py-1 rounded-full",
-                        foundOrder.paymentStatus === PaymentStatus.PAID ? "bg-green-100 text-green-700" : "bg-amber-100 text-amber-700"
-                      )}>
+                      <p className="text-xs font-bold text-slate-400">Payment Status</p>
+                      <span
+                        className={cn(
+                          'rounded-full px-2 py-1 text-[10px] font-black uppercase',
+                          foundOrder.paymentStatus === PaymentStatus.PAID
+                            ? 'bg-green-100 text-green-700'
+                            : 'bg-amber-100 text-amber-700',
+                        )}
+                      >
                         {foundOrder.paymentStatus}
                       </span>
                     </div>
                   </div>
                 </div>
 
-                <div className="pt-6 border-t border-slate-100">
-                  <div className="flex justify-between items-center">
-                    <span className="text-slate-400 font-bold text-xs uppercase">Total Amount</span>
-                    <span className="text-xl font-black text-indigo-600">{formatCurrency(foundOrder.estimatedTotal)}</span>
+                <div className="space-y-3 border-t border-slate-100 pt-5 sm:pt-6">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase text-slate-400">Pages</span>
+                    <span className="text-sm font-black text-slate-900">{foundOrder.pageCount}</span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase text-slate-400">Copies</span>
+                    <span className="text-sm font-black text-slate-900">
+                      {foundOrder.settings.copies}
+                    </span>
+                  </div>
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-bold uppercase text-slate-400">Total Amount</span>
+                    <span className="text-lg font-black text-indigo-600 sm:text-xl">
+                      {formatCurrency(foundOrder.estimatedTotal)}
+                    </span>
                   </div>
                 </div>
               </div>
             </div>
           </motion.div>
-        ) : searchRef ? (
+        ) : hasSearched ? (
           <motion.div
             key="not-found"
             initial={{ opacity: 0 }}
             animate={{ opacity: 1 }}
-            className="text-center py-20 space-y-4"
+            className="space-y-4 py-12 text-center sm:py-20"
           >
-            <div className="w-20 h-20 bg-red-50 rounded-full flex items-center justify-center text-red-500 mx-auto">
-              <AlertCircle className="w-10 h-10" />
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-red-50 text-red-500 sm:h-20 sm:w-20">
+              <AlertCircle className="h-8 w-8 sm:h-10 sm:w-10" />
             </div>
             <div className="space-y-2">
               <h3 className="text-xl font-bold text-slate-900">Order Not Found</h3>
@@ -182,8 +352,8 @@ export const OrderTracking = () => {
             </div>
           </motion.div>
         ) : (
-          <div className="text-center py-20 text-slate-300">
-            <History className="w-20 h-20 mx-auto opacity-20" />
+          <div className="py-12 text-center text-slate-300 sm:py-20">
+            <History className="mx-auto h-16 w-16 opacity-20 sm:h-20 sm:w-20" />
             <p className="mt-4 font-medium">Your tracking details will appear here.</p>
           </div>
         )}
