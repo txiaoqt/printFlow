@@ -28,21 +28,17 @@ PrintFlow is a print ordering and queue management app for walk-in guests, regis
 ## Supabase setup
 
 1. Open your Supabase SQL editor.
-2. If you already ran an older PrintFlow schema, run `supabase/printflow_remove_old_schema_v2.sql` first.
-3. Run the current versioned schema from `supabase/printflow_schema_v3.sql`.
-4. Create the admin auth user in Supabase Dashboard > Authentication > Users:
+2. Create the admin auth user in Supabase Dashboard > Authentication > Users:
    - email: `printflow-admin@printflow.local`
    - password: `printflow_admin`
    - user metadata `full_name`: `PrinFlow SuperAdmin`
    - auto-confirm email: enabled
-5. Run `supabase/printflow_admin_setup_v3.sql` to link that auth user into `public.admin_accounts`.
-6. Sign in through the app using the admin tab on the login screen:
+3. Run `supabase/printflow_schema.sql`.
+4. If you created the admin auth user after the first schema run, rerun `supabase/printflow_schema.sql` once so it can link the admin account.
+5. Sign in through the app using the admin tab on the login screen:
    - username: `printflow admin`
    - password: `printflow_admin`
-7. If you already have `v3` installed and only need the admin record plus signup/profile fixes, run `supabase/printflow_patch_v3_1_admin_signup.sql`.
-8. If you already have `v3` installed and need the multi-file order picker plus updated print pricing, run `supabase/printflow_patch_v3_3_order_files_and_pricing.sql`.
-9. If order submission throws `stack depth limit exceeded`, run `supabase/printflow_patch_v3_4_fix_rls_recursion.sql`.
-10. If you want the actual uploaded order files and payment proofs stored in Supabase Storage for admin preview/download/printing, run `supabase/printflow_patch_v3_5_storage_uploads.sql`.
+6. If you previously used an older experimental PrintFlow database layout, reset the project database in Supabase before running the consolidated schema.
 
 ## Current app behavior
 

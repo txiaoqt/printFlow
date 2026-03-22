@@ -125,6 +125,7 @@ create table if not exists public.print_orders (
   submission_label text,
   submission_link text,
   submission_note text,
+  submission_files jsonb not null default '[]'::jsonb,
   page_count integer not null default 1 check (page_count > 0),
   copies integer not null default 1 check (copies > 0),
   paper_size_code text not null,
@@ -154,6 +155,9 @@ create table if not exists public.print_orders (
   updated_at timestamptz not null default timezone('utc', now()),
   completed_at timestamptz
 );
+
+alter table public.print_orders
+add column if not exists submission_files jsonb not null default '[]'::jsonb;
 
 create table if not exists public.order_status_history (
   id uuid primary key default gen_random_uuid(),
@@ -208,6 +212,7 @@ create or replace function public.current_profile_id()
 returns uuid
 language sql
 stable
+security definer
 set search_path = public
 as $$
   select id
@@ -220,6 +225,7 @@ create or replace function public.current_admin_account_id()
 returns uuid
 language sql
 stable
+security definer
 set search_path = public
 as $$
   select id
@@ -233,6 +239,7 @@ create or replace function public.is_admin()
 returns boolean
 language sql
 stable
+security definer
 set search_path = public
 as $$
   select exists (
@@ -333,6 +340,7 @@ $$;
 create or replace function public.log_order_status_history()
 returns trigger
 language plpgsql
+security definer
 set search_path = public
 as $$
 begin
@@ -378,6 +386,58 @@ begin
     contact_number = coalesce(excluded.contact_number, public.profiles.contact_number);
 
   return new;
+end;
+$$;
+
+create or replace function public.ensure_current_user_profile(
+  p_email text default null,
+  p_full_name text default null,
+  p_contact_number text default null
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
+declare
+  v_auth_user_id uuid;
+  v_auth_email text;
+  v_profile_id uuid;
+begin
+  v_auth_user_id := auth.uid();
+
+  if v_auth_user_id is null then
+    raise exception 'Authenticated user required';
+  end if;
+
+  select email
+  into v_auth_email
+  from auth.users
+  where id = v_auth_user_id
+  limit 1;
+
+  insert into public.profiles (
+    auth_user_id,
+    email,
+    full_name,
+    contact_number,
+    role
+  )
+  values (
+    v_auth_user_id,
+    coalesce(nullif(trim(p_email), ''), coalesce(v_auth_email, '')),
+    nullif(trim(p_full_name), ''),
+    nullif(trim(p_contact_number), ''),
+    'customer'
+  )
+  on conflict (auth_user_id) do update
+  set
+    email = excluded.email,
+    full_name = coalesce(excluded.full_name, public.profiles.full_name),
+    contact_number = coalesce(excluded.contact_number, public.profiles.contact_number)
+  returning id into v_profile_id;
+
+  return v_profile_id;
 end;
 $$;
 
@@ -549,6 +609,7 @@ $$;
 create or replace function public.sync_payment_record_from_order()
 returns trigger
 language plpgsql
+security definer
 set search_path = public
 as $$
 begin
@@ -611,6 +672,7 @@ returns table (
   submission_label text,
   submission_link text,
   submission_note text,
+  submission_files jsonb,
   page_count integer,
   copies integer,
   paper_size_code text,
@@ -657,6 +719,7 @@ as $$
     o.submission_label,
     o.submission_link,
     o.submission_note,
+    o.submission_files,
     o.page_count,
     o.copies,
     o.paper_size_code,
@@ -1149,8 +1212,16 @@ to authenticated
 using (public.is_admin())
 with check (public.is_admin());
 
+revoke all on function public.current_profile_id() from public;
+revoke all on function public.current_admin_account_id() from public;
+revoke all on function public.is_admin() from public;
+revoke all on function public.ensure_current_user_profile(text, text, text) from public, anon;
 grant execute on function public.track_print_order(text) to anon, authenticated;
 grant execute on function public.resolve_admin_login(text) to anon, authenticated;
+grant execute on function public.current_profile_id() to anon, authenticated;
+grant execute on function public.current_admin_account_id() to anon, authenticated;
+grant execute on function public.is_admin() to anon, authenticated;
+grant execute on function public.ensure_current_user_profile(text, text, text) to authenticated;
 grant execute on function public.record_admin_login() to authenticated;
 grant execute on function public.record_admin_logout() to authenticated;
 
@@ -1268,85 +1339,172 @@ set
   sort_order = excluded.sort_order,
   visible_to_customer = excluded.visible_to_customer;
 
-do $$
+update public.print_orders
+set submission_files = case
+  when jsonb_typeof(submission_files) = 'array' and jsonb_array_length(submission_files) > 0
+    then submission_files
+  when coalesce(trim(submission_label), '') <> ''
+    then jsonb_build_array(trim(submission_label))
+  else '[]'::jsonb
+end;
+
+update public.print_option_values
+set
+  pricing = '{}'::jsonb,
+  metadata = jsonb_build_object(
+    'pricingNote',
+    'Base print cost is controlled by color mode in the current pricing model.'
+  )
+where group_code = 'paper_size';
+
+update public.print_option_values
+set
+  pricing = '{"perPage":4}'::jsonb,
+  metadata = jsonb_build_object(
+    'pricingMode', 'per_page',
+    'priceRange', jsonb_build_object('min', 4, 'max', 4)
+  ),
+  description = 'Black and white printing at Php 4 per page.'
+where group_code = 'color_mode'
+  and code = 'bw';
+
+update public.print_option_values
+set
+  pricing = '{"perPage":10}'::jsonb,
+  metadata = jsonb_build_object(
+    'pricingMode', 'per_page',
+    'priceRange', jsonb_build_object('min', 10, 'max', 10)
+  ),
+  description = 'Colored printing at Php 10 per page.'
+where group_code = 'color_mode'
+  and code = 'colored';
+
+update public.print_option_values
+set
+  pricing = '{"multiplier":1}'::jsonb,
+  description = 'Single-sided printing keeps the standard per-page rate.'
+where group_code = 'print_side'
+  and code = 'single';
+
+update public.print_option_values
+set
+  pricing = '{"multiplier":1}'::jsonb,
+  description = 'Double-sided uses the same per-page rate as single-sided.'
+where group_code = 'print_side'
+  and code = 'double';
+
+insert into public.print_option_values (
+  group_code,
+  code,
+  label,
+  description,
+  pricing,
+  metadata,
+  is_default,
+  sort_order,
+  is_active
+)
+values
+  (
+    'finishing',
+    'bind',
+    'Coil / Ring Bind',
+    'Estimated local shop range: Php 120 to Php 150 per copy.',
+    '{"perCopy":120}'::jsonb,
+    jsonb_build_object(
+      'category', 'binding',
+      'priceRange', jsonb_build_object('min', 120, 'max', 150)
+    ),
+    false,
+    3,
+    true
+  ),
+  (
+    'finishing',
+    'softbound',
+    'Softbound',
+    'Estimated local shop range: Php 130 to Php 200 per copy.',
+    '{"perCopy":130}'::jsonb,
+    jsonb_build_object(
+      'category', 'binding',
+      'priceRange', jsonb_build_object('min', 130, 'max', 200)
+    ),
+    false,
+    4,
+    true
+  ),
+  (
+    'finishing',
+    'hardbound',
+    'Hardbound / Thesis',
+    'Estimated local shop range: Php 300 to Php 400+ per copy.',
+    '{"perCopy":300}'::jsonb,
+    jsonb_build_object(
+      'category', 'binding',
+      'priceRange', jsonb_build_object('min', 300, 'max', 400)
+    ),
+    false,
+    5,
+    true
+  ),
+  (
+    'finishing',
+    'laminate',
+    'Laminate',
+    'Lamination estimate depends on paper size and is charged per sheet.',
+    '{"perPage":35}'::jsonb,
+    jsonb_build_object(
+      'category', 'lamination',
+      'paperSizePricing', jsonb_build_object(
+        'short', 35,
+        'a4', 35,
+        'letter', 35,
+        'long', 50,
+        'legal', 50,
+        'a3', 60
+      ),
+      'priceRange', jsonb_build_object('min', 15, 'max', 60)
+    ),
+    false,
+    6,
+    true
+  )
+on conflict (group_code, code) do update
+set
+  label = excluded.label,
+  description = excluded.description,
+  pricing = excluded.pricing,
+  metadata = excluded.metadata,
+  is_default = excluded.is_default,
+  sort_order = excluded.sort_order,
+  is_active = excluded.is_active;
+
+create or replace function public.link_admin_account_by_email(
+  p_email text,
+  p_username text,
+  p_display_name text,
+  p_is_active boolean default true
+)
+returns uuid
+language plpgsql
+security definer
+set search_path = public
+as $$
 declare
-  v_admin_email text := 'printflow-admin@printflow.local';
-  v_admin_username text := 'printflow admin';
-  v_admin_display_name text := 'PrinFlow SuperAdmin';
-  v_admin_password text := 'printflow_admin';
   v_user_id uuid;
   v_profile_id uuid;
+  v_admin_account_id uuid;
 begin
   select id
   into v_user_id
   from auth.users
-  where email = v_admin_email
+  where lower(email) = lower(trim(p_email))
   limit 1;
 
   if v_user_id is null then
-    v_user_id := gen_random_uuid();
-
-    insert into auth.users (
-      instance_id,
-      id,
-      aud,
-      role,
-      email,
-      encrypted_password,
-      email_confirmed_at,
-      confirmed_at,
-      recovery_sent_at,
-      last_sign_in_at,
-      raw_app_meta_data,
-      raw_user_meta_data,
-      created_at,
-      updated_at,
-      confirmation_token,
-      email_change,
-      email_change_token_new,
-      recovery_token
-    )
-    values (
-      '00000000-0000-0000-0000-000000000000',
-      v_user_id,
-      'authenticated',
-      'authenticated',
-      v_admin_email,
-      crypt(v_admin_password, gen_salt('bf')),
-      timezone('utc', now()),
-      timezone('utc', now()),
-      timezone('utc', now()),
-      timezone('utc', now()),
-      '{"provider":"email","providers":["email"]}',
-      jsonb_build_object('full_name', v_admin_display_name),
-      timezone('utc', now()),
-      timezone('utc', now()),
-      '',
-      '',
-      '',
-      ''
-    );
-
-    insert into auth.identities (
-      id,
-      user_id,
-      provider_id,
-      identity_data,
-      provider,
-      last_sign_in_at,
-      created_at,
-      updated_at
-    )
-    values (
-      gen_random_uuid(),
-      v_user_id,
-      v_user_id::text,
-      format('{"sub":"%s","email":"%s"}', v_user_id::text, v_admin_email)::jsonb,
-      'email',
-      timezone('utc', now()),
-      timezone('utc', now()),
-      timezone('utc', now())
-    );
+    raise exception
+      'No auth user found for email %. Create the auth user first in Supabase Dashboard, then rerun supabase/printflow_schema.sql.',
+      p_email;
   end if;
 
   insert into public.profiles (
@@ -1358,17 +1516,17 @@ begin
   )
   values (
     v_user_id,
-    v_admin_email,
-    v_admin_display_name,
+    trim(p_email),
+    trim(p_display_name),
     'admin',
-    true
+    p_is_active
   )
   on conflict (auth_user_id) do update
   set
     email = excluded.email,
     full_name = excluded.full_name,
     role = 'admin',
-    is_active = true
+    is_active = excluded.is_active
   returning id into v_profile_id;
 
   insert into public.admin_accounts (
@@ -1382,19 +1540,143 @@ begin
   values (
     v_user_id,
     v_profile_id,
-    v_admin_username,
-    v_admin_email,
-    v_admin_display_name,
-    true
+    trim(p_username),
+    trim(p_email),
+    trim(p_display_name),
+    p_is_active
   )
-  on conflict (username) do update
+  on conflict (auth_user_id) do update
   set
-    auth_user_id = excluded.auth_user_id,
     profile_id = excluded.profile_id,
+    username = excluded.username,
     email = excluded.email,
     display_name = excluded.display_name,
-    is_active = excluded.is_active;
-end $$;
+    is_active = excluded.is_active
+  returning id into v_admin_account_id;
+
+  insert into public.admin_audit_logs (
+    admin_account_id,
+    profile_id,
+    entity_type,
+    entity_id,
+    action,
+    details
+  )
+  values (
+    v_admin_account_id,
+    v_profile_id,
+    'admin_accounts',
+    v_admin_account_id::text,
+    'linked',
+    jsonb_build_object(
+      'email', trim(p_email),
+      'username', trim(p_username),
+      'display_name', trim(p_display_name),
+      'is_active', p_is_active
+    )
+  );
+
+  return v_admin_account_id;
+end;
+$$;
+
+revoke all on function public.link_admin_account_by_email(text, text, text, boolean) from public, anon, authenticated;
+
+-- IMPORTANT:
+-- Create the admin auth user first in Supabase Dashboard > Authentication > Users:
+-- email: printflow-admin@printflow.local
+-- password: printflow_admin
+-- user metadata full_name: PrinFlow SuperAdmin
+-- auto-confirm email: enabled
+--
+-- This schema will automatically link that auth user into the PrintFlow admin tables
+-- if it already exists. If you create the admin auth user later, rerun this same file.
+
+do $$
+begin
+  if exists (
+    select 1
+    from auth.users
+    where lower(email) = lower('printflow-admin@printflow.local')
+  ) then
+    perform public.link_admin_account_by_email(
+      'printflow-admin@printflow.local',
+      'printflow admin',
+      'PrinFlow SuperAdmin',
+      true
+    );
+  else
+    raise notice
+      'Admin auth user not found. Create printflow-admin@printflow.local in Supabase Authentication, then rerun supabase/printflow_schema.sql to link the admin account.';
+  end if;
+end;
+$$;
+
+insert into storage.buckets (id, name, public, file_size_limit)
+values
+  ('printflow-order-files', 'printflow-order-files', false, 104857600),
+  ('printflow-payment-proofs', 'printflow-payment-proofs', false, 104857600)
+on conflict (id) do update
+set
+  name = excluded.name,
+  public = excluded.public,
+  file_size_limit = excluded.file_size_limit;
+
+drop policy if exists "printflow owners and admins can read order files" on storage.objects;
+create policy "printflow owners and admins can read order files"
+on storage.objects
+for select
+to authenticated
+using (
+  bucket_id = 'printflow-order-files'
+  and (
+    public.is_admin()
+    or split_part(name, '/', 2) = auth.uid()::text
+  )
+);
+
+drop policy if exists "printflow owners and admins can read payment proofs" on storage.objects;
+create policy "printflow owners and admins can read payment proofs"
+on storage.objects
+for select
+to authenticated
+using (
+  bucket_id = 'printflow-payment-proofs'
+  and (
+    public.is_admin()
+    or split_part(name, '/', 2) = auth.uid()::text
+  )
+);
+
+drop policy if exists "printflow guests and users can upload order files" on storage.objects;
+create policy "printflow guests and users can upload order files"
+on storage.objects
+for insert
+to anon, authenticated
+with check (
+  bucket_id = 'printflow-order-files'
+  and split_part(name, '/', 1) = 'submission'
+  and (
+    auth.role() = 'anon'
+    or public.is_admin()
+    or split_part(name, '/', 2) = auth.uid()::text
+  )
+);
+
+drop policy if exists "printflow guests and users can upload payment proofs" on storage.objects;
+create policy "printflow guests and users can upload payment proofs"
+on storage.objects
+for insert
+to anon, authenticated
+with check (
+  bucket_id = 'printflow-payment-proofs'
+  and split_part(name, '/', 1) = 'payment_proof'
+  and (
+    auth.role() = 'anon'
+    or public.is_admin()
+    or split_part(name, '/', 2) = auth.uid()::text
+  )
+);
 
 grant usage on schema public to anon, authenticated;
 grant select on public.branches to anon, authenticated;

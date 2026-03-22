@@ -468,7 +468,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
         await supabase.auth.signOut();
         return {
           error:
-            'Account was created, but the customer profile could not be saved yet. Run the latest Supabase patch, then sign in again.',
+            'Account was created, but the customer profile could not be saved yet. Run the latest Supabase schema, then sign in again.',
           ok: false,
         };
       }
@@ -572,7 +572,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     if (error?.message?.includes('submission_files')) {
       if (uploadedSubmissionFiles.length > 0) {
         throw new Error(
-          'Order file storage is not fully configured yet. Run the latest Supabase order-files patch, then try again.',
+          'Order file storage is not fully configured yet. Run the latest Supabase schema, then try again.',
         );
       }
 

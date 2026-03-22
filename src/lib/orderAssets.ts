@@ -133,7 +133,7 @@ export async function uploadOrderAssets(
 
     if (error) {
       throw new Error(
-        `Unable to upload ${file.name}. Run the latest Supabase storage patch, then try again.`,
+        `Unable to upload ${file.name}. Run the latest Supabase schema, then try again.`,
       );
     }
 
