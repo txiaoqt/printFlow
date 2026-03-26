@@ -3,6 +3,7 @@ from __future__ import annotations
 import io
 import json
 import math
+import os
 import re
 import shutil
 import subprocess
@@ -13,6 +14,9 @@ from email.parser import BytesParser
 from email.policy import default
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
+from urllib.error import HTTPError, URLError
+from urllib.parse import quote
+from urllib.request import Request, urlopen
 
 try:
     import fitz
@@ -104,9 +108,12 @@ class DocumentResult:
 class handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         try:
-            files = parse_multipart_files(self)
+            files = parse_request_files(self)
         except ValueError as error:
             self.respond(400, {"error": str(error)})
+            return
+        except RuntimeError as error:
+            self.respond(500, {"error": str(error)})
             return
 
         if not files:
@@ -135,6 +142,14 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
+def parse_request_files(request: BaseHTTPRequestHandler) -> list[tuple[str, bytes]]:
+    content_type = request.headers.get("content-type", "")
+    if "application/json" in content_type:
+        return parse_json_storage_files(request)
+
+    return parse_multipart_files(request)
+
+
 def parse_multipart_files(request: BaseHTTPRequestHandler) -> list[tuple[str, bytes]]:
     content_type = request.headers.get("content-type", "")
     content_length = int(request.headers.get("content-length", "0"))
@@ -159,6 +174,69 @@ def parse_multipart_files(request: BaseHTTPRequestHandler) -> list[tuple[str, by
         files.append((file_name, data))
 
     return files
+
+
+def parse_json_storage_files(request: BaseHTTPRequestHandler) -> list[tuple[str, bytes]]:
+    content_length = int(request.headers.get("content-length", "0"))
+    if content_length <= 0:
+        raise ValueError("JSON body is empty.")
+
+    body = request.rfile.read(content_length)
+    if not body:
+        raise ValueError("JSON body is empty.")
+
+    try:
+        payload = json.loads(body.decode("utf-8"))
+    except json.JSONDecodeError as exc:
+        raise ValueError("Invalid JSON body.") from exc
+
+    raw_files = payload.get("storedFiles", [])
+    if not isinstance(raw_files, list):
+        raise ValueError("Expected 'storedFiles' to be an array.")
+
+    files: list[tuple[str, bytes]] = []
+    for entry in raw_files:
+        if not isinstance(entry, dict):
+            continue
+
+        file_name = entry.get("name")
+        bucket = entry.get("bucket")
+        path = entry.get("path")
+        if not isinstance(file_name, str) or not isinstance(bucket, str) or not isinstance(path, str):
+            continue
+
+        files.append((file_name, download_supabase_storage_file(bucket, path)))
+
+    return files
+
+
+def download_supabase_storage_file(bucket: str, path: str) -> bytes:
+    supabase_url = (os.getenv("SUPABASE_URL") or os.getenv("VITE_SUPABASE_URL") or "").strip().rstrip("/")
+    service_role_key = (os.getenv("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
+    if not supabase_url or not service_role_key:
+        raise RuntimeError(
+            "Storage-based scanning requires SUPABASE_URL (or VITE_SUPABASE_URL) and "
+            "SUPABASE_SERVICE_ROLE_KEY to be configured on the server."
+        )
+
+    object_path = quote(f"{bucket}/{path}", safe="/")
+    request = Request(
+        f"{supabase_url}/storage/v1/object/{object_path}",
+        headers={
+            "Authorization": f"Bearer {service_role_key}",
+            "apikey": service_role_key,
+        },
+    )
+
+    try:
+        with urlopen(request, timeout=30) as response:
+            return response.read()
+    except HTTPError as exc:
+        raise RuntimeError(
+            f"Unable to download {Path(path).name} from storage for scanning ({exc.code})."
+        ) from exc
+    except URLError as exc:
+        raise RuntimeError(f"Unable to reach Supabase storage for scanning: {exc.reason}") from exc
 
 
 def build_submission_result(file_results: list[dict]) -> dict:

@@ -1,3 +1,5 @@
+import type { SubmissionFileEntry } from '../types';
+
 export type DetectedColorModeCode = 'bw' | 'colored' | 'unknown';
 export type ScanStatus = 'ready' | 'needs_review' | 'unavailable';
 
@@ -102,6 +104,58 @@ export async function scanSubmissionFiles(files: File[]): Promise<SubmissionScan
   );
 }
 
+export async function scanStoredSubmissionFiles(
+  storedFiles: SubmissionFileEntry[],
+): Promise<SubmissionScanResult | null> {
+  if (storedFiles.length === 0 || import.meta.env.DEV) {
+    return null;
+  }
+
+  try {
+    const response = await fetch('/api/scan_upload', {
+      body: JSON.stringify({
+        storedFiles: storedFiles.map((file) => ({
+          bucket: file.bucket,
+          name: file.name,
+          path: file.path,
+        })),
+      }),
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      method: 'POST',
+    });
+
+    if (!response.ok) {
+      const payload = await response.json().catch(() => null);
+      const message =
+        payload && typeof payload === 'object' && typeof (payload as { error?: unknown }).error === 'string'
+          ? (payload as { error: string }).error
+          : 'The storage-based scan request failed.';
+      throw new Error(message);
+    }
+
+    const contentType = response.headers.get('content-type') ?? '';
+    if (!contentType.includes('application/json')) {
+      throw new Error('The storage-based scan returned an unexpected response.');
+    }
+
+    const payload = await response.json();
+    const normalized = normalizeSubmissionScanResult(payload, storedFiles.map((file) => file.name));
+    if (!normalized) {
+      throw new Error('The storage-based scan returned an incomplete result.');
+    }
+
+    return normalized;
+  } catch (error) {
+    if (error instanceof Error) {
+      throw error;
+    }
+
+    throw new Error('The storage-based scan could not be completed.');
+  }
+}
+
 function getFileScanCacheKey(file: File) {
   return `${file.name}:${file.size}:${file.lastModified}`;
 }
@@ -151,7 +205,7 @@ async function requestServerFileScan(files: File[]) {
 
 function normalizeSubmissionScanResult(
   payload: unknown,
-  files: File[],
+  files: Array<File | string>,
 ): SubmissionScanResult | null {
   if (!payload || typeof payload !== 'object' || !Array.isArray((payload as any).fileResults)) {
     return null;
@@ -163,7 +217,7 @@ function normalizeSubmissionScanResult(
   }
 
   const fileResults = rawFileResults.map((result, index) =>
-    normalizeFileScanResult(result, files[index].name),
+    normalizeFileScanResult(result, typeof files[index] === 'string' ? files[index] : files[index].name),
   );
 
   return buildSubmissionScanResult(fileResults);

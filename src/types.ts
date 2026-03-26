@@ -235,6 +235,7 @@ export interface CreateOrderInput {
   paymentStatus: PaymentStatus;
   pricingBreakdown?: PriceBreakdown;
   settings: PrintSettings;
+  submissionFiles?: SubmissionFileEntry[];
   submissionUploadFiles?: File[];
   submissionNote?: string;
   submissionType: SubmissionType;

@@ -508,7 +508,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
 
     const uploadScope = user?.authUserId ?? getGuestDeviceId();
     const uploadedSubmissionFiles =
-      orderData.submissionUploadFiles?.length && (orderData.submissionType === SubmissionType.FILE || orderData.submissionType === SubmissionType.IMAGE)
+      orderData.submissionFiles?.length
+        ? orderData.submissionFiles
+        : orderData.submissionUploadFiles?.length &&
+            (orderData.submissionType === SubmissionType.FILE ||
+              orderData.submissionType === SubmissionType.IMAGE)
         ? await uploadOrderAssets(supabase, orderData.submissionUploadFiles, {
             kind: 'submission',
             scope: uploadScope,

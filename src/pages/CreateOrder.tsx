@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   CheckCircle,
@@ -26,13 +26,15 @@ import {
 } from '../constants';
 import {
   type DetectedColorModeCode,
-  type FileScanResult,
-  getCachedSubmissionScanResult,
+  scanStoredSubmissionFiles,
   scanSubmissionFiles,
   type SubmissionScanResult,
 } from '../lib/fileAnalysis';
+import { uploadOrderAssets } from '../lib/orderAssets';
+import { getGuestDeviceId } from '../lib/storage';
+import { isSupabaseConfigured, supabase } from '../lib/supabase';
 import { useApp } from '../store';
-import { CatalogOption, PaymentStatus, SubmissionType, UserType } from '../types';
+import { CatalogOption, PaymentStatus, SubmissionFileEntry, SubmissionType, UserType } from '../types';
 import { cn, formatCurrency } from '../utils';
 
 const FILE_ACCEPT = '.pdf,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.txt';
@@ -86,111 +88,6 @@ type ScanReviewState = {
   pageCount: number;
   pageDetected: boolean;
 };
-
-function buildScopedSubmissionScanResult(fileResults: FileScanResult[]): SubmissionScanResult {
-  const manualPageFiles = fileResults
-    .filter((result) => result.pageCountStatus !== 'ready' || typeof result.pageCount !== 'number')
-    .map((result) => result.fileName);
-  const manualColorFiles = fileResults
-    .filter((result) => result.colorStatus !== 'ready')
-    .map((result) => result.fileName);
-  const hasConfirmedColor = fileResults.some(
-    (result) => result.colorStatus === 'ready' && result.colorModeCode === 'colored',
-  );
-  const hasKnownColorForAllFiles =
-    fileResults.length > 0 &&
-    fileResults.every(
-      (result) => result.colorStatus === 'ready' && result.colorModeCode !== 'unknown',
-    );
-  const pageCount =
-    manualPageFiles.length === 0
-      ? fileResults.reduce((total, result) => total + (result.pageCount ?? 0), 0)
-      : undefined;
-
-  return {
-    colorModeCode: hasConfirmedColor ? 'colored' : hasKnownColorForAllFiles ? 'bw' : 'unknown',
-    colorStatus:
-      fileResults.length === 0
-        ? 'unavailable'
-        : manualColorFiles.length > 0
-          ? 'needs_review'
-          : 'ready',
-    fileResults,
-    manualColorFiles,
-    manualPageFiles,
-    pageCount,
-    pageCountStatus:
-      fileResults.length === 0
-        ? 'unavailable'
-        : manualPageFiles.length > 0
-          ? 'needs_review'
-          : 'ready',
-  };
-}
-
-function resolvePageCountFromScanResult(
-  result: SubmissionScanResult | null,
-  fallbackPageCount: number,
-) {
-  if (result?.pageCountStatus === 'ready' && typeof result.pageCount === 'number') {
-    return Math.max(1, result.pageCount);
-  }
-
-  const estimatedPageCount =
-    result?.fileResults.reduce(
-      (total, fileResult) =>
-        total + (typeof fileResult.pageCount === 'number' ? fileResult.pageCount : 0),
-      0,
-    ) ?? 0;
-
-  if (estimatedPageCount > 0) {
-    return Math.max(1, estimatedPageCount);
-  }
-
-  return Math.max(1, fallbackPageCount);
-}
-
-function buildScanReviewScope(args: {
-  files: File[];
-  fileNames: string[];
-  reviewFileKeys: string[];
-  result: SubmissionScanResult | null;
-}) {
-  const reviewKeySet = new Set(args.reviewFileKeys);
-  const scopedEntries = args.files
-    .map((file, index) => ({
-      file,
-      fileName: args.fileNames[index] ?? file.name,
-      index,
-      key: buildFileKey(file),
-    }))
-    .filter((entry) => reviewKeySet.size === 0 || reviewKeySet.has(entry.key));
-  const activeEntries = scopedEntries.length > 0
-    ? scopedEntries
-    : args.files.map((file, index) => ({
-        file,
-        fileName: args.fileNames[index] ?? file.name,
-        index,
-        key: buildFileKey(file),
-      }));
-  const fileNames = activeEntries.map((entry) => entry.fileName);
-
-  if (!args.result) {
-    return { fileNames, result: null as SubmissionScanResult | null };
-  }
-
-  const fileResults = activeEntries
-    .map((entry) => args.result?.fileResults[entry.index])
-    .filter((result): result is FileScanResult => Boolean(result));
-
-  return {
-    fileNames,
-    result:
-      fileResults.length === activeEntries.length
-        ? buildScopedSubmissionScanResult(fileResults)
-        : null,
-  };
-}
 
 function resolveReviewColorModeCode(
   result: SubmissionScanResult | null,
@@ -338,23 +235,26 @@ export const CreateOrder = () => {
     link?: string;
     note?: string;
     pageCount: number;
+    storedFiles: SubmissionFileEntry[];
     type: SubmissionType;
   }>({
     fileNames: [],
     files: [],
     pageCount: 1,
+    storedFiles: [],
     type: SubmissionType.FILE,
   });
 
   const [settings, setSettings] = useState(() => getDefaultPrintSettings(catalog));
   const [paymentMethodCode, setPaymentMethodCode] = useState(defaultPaymentMethod?.code ?? '');
   const [paymentProof, setPaymentProof] = useState<File | null>(null);
+  const [isUploadingFiles, setIsUploadingFiles] = useState(false);
   const [isScanningFiles, setIsScanningFiles] = useState(false);
   const [scanError, setScanError] = useState('');
   const [scanResult, setScanResult] = useState<SubmissionScanResult | null>(null);
-  const [scanReviewFileKeys, setScanReviewFileKeys] = useState<string[]>([]);
   const [scanReview, setScanReview] = useState<ScanReviewState | null>(null);
-  const skipNextFileScanRef = useRef(false);
+  const [storageUploadError, setStorageUploadError] = useState('');
+  const [scanRequired, setScanRequired] = useState(false);
 
   useEffect(() => {
     if (!settings.paperSizeCode && isCatalogReady) {
@@ -367,132 +267,6 @@ export const CreateOrder = () => {
       setPaymentMethodCode(defaultPaymentMethod.code);
     }
   }, [defaultPaymentMethod, paymentMethodCode]);
-
-  useEffect(() => {
-    if (submission.type !== SubmissionType.FILE && submission.type !== SubmissionType.IMAGE) {
-      setIsScanningFiles(false);
-      setScanError('');
-      setScanResult(null);
-      setScanReviewFileKeys([]);
-      setScanReview(null);
-      return;
-    }
-
-    if (submission.files.length === 0) {
-      setIsScanningFiles(false);
-      setScanError('');
-      setScanResult(null);
-      setScanReviewFileKeys([]);
-      setScanReview(null);
-      return;
-    }
-
-    if (skipNextFileScanRef.current) {
-      skipNextFileScanRef.current = false;
-      setIsScanningFiles(false);
-      return;
-    }
-
-    const cachedResult = getCachedSubmissionScanResult(submission.files);
-    if (cachedResult) {
-      setIsScanningFiles(false);
-      setScanError('');
-      setScanResult(cachedResult);
-      if (typeof cachedResult.pageCount === 'number' && cachedResult.pageCount > 0) {
-        setSubmission((prev) => ({
-          ...prev,
-          pageCount: cachedResult.pageCount ?? prev.pageCount,
-        }));
-      }
-      const reviewScope = buildScanReviewScope({
-        files: submission.files,
-        fileNames: submission.fileNames,
-        reviewFileKeys: scanReviewFileKeys,
-        result: cachedResult,
-      });
-      setScanReview(
-        buildScanReviewState({
-          colorModes: catalog.colorModes,
-          currentColorModeCode: settings.colorModeCode,
-          fallbackPageCount: Math.max(1, reviewScope.fileNames.length),
-          fileNames: reviewScope.fileNames,
-          result: reviewScope.result,
-        }),
-      );
-      return;
-    }
-
-    let isCancelled = false;
-
-    setIsScanningFiles(true);
-    setScanError('');
-
-    void scanSubmissionFiles(submission.files)
-      .then((result) => {
-        if (isCancelled) {
-          return;
-        }
-
-        setScanResult(result);
-        if (typeof result.pageCount === 'number' && result.pageCount > 0) {
-          setSubmission((prev) => ({
-            ...prev,
-            pageCount: result.pageCount ?? prev.pageCount,
-          }));
-        }
-        const reviewScope = buildScanReviewScope({
-          files: submission.files,
-          fileNames: submission.fileNames,
-          reviewFileKeys: scanReviewFileKeys,
-          result,
-        });
-        setScanReview(
-          buildScanReviewState({
-            colorModes: catalog.colorModes,
-            currentColorModeCode: settings.colorModeCode,
-            fallbackPageCount: Math.max(1, reviewScope.fileNames.length),
-            fileNames: reviewScope.fileNames,
-            result: reviewScope.result,
-          }),
-        );
-      })
-      .catch((error) => {
-        if (isCancelled) {
-          return;
-        }
-
-        setScanResult(null);
-        setScanError(
-          error instanceof Error
-            ? error.message
-            : 'We could not scan this file automatically. Please review it manually.',
-        );
-        const reviewScope = buildScanReviewScope({
-          files: submission.files,
-          fileNames: submission.fileNames,
-          reviewFileKeys: scanReviewFileKeys,
-          result: null,
-        });
-        setScanReview(
-          buildScanReviewState({
-            colorModes: catalog.colorModes,
-            currentColorModeCode: settings.colorModeCode,
-            fallbackPageCount: Math.max(1, reviewScope.fileNames.length),
-            fileNames: reviewScope.fileNames,
-            result: reviewScope.result,
-          }),
-        );
-      })
-      .finally(() => {
-        if (!isCancelled) {
-          setIsScanningFiles(false);
-        }
-      });
-
-    return () => {
-      isCancelled = true;
-    };
-  }, [submission.files, submission.type]);
 
   const estimateBreakdown = useMemo(
     () => calculateEstimate(submission.pageCount, settings, catalog),
@@ -520,54 +294,105 @@ export const CreateOrder = () => {
     scanResult?.pageCountStatus === 'ready' && typeof detectedPageCount === 'number';
   const pageScanMessage = isUploadSubmission
     ? isScanningFiles
-      ? 'Scanning your upload now. Page count will update automatically when the scan finishes.'
+      ? 'Scanning the files you uploaded to storage now. Page count will update automatically when the scan finishes.'
+      : isUploadingFiles
+        ? 'Uploading your files to storage now. You can scan them after the upload finishes.'
       : scanError
-        ? 'Auto-scan could not finish for this upload. You can still enter the page count manually.'
+        ? 'The storage-based scan could not finish for this upload. Please review the page count before continuing.'
         : hasDetectedPageCount
           ? `Auto-detected ${detectedPageCount} page${detectedPageCount > 1 ? 's' : ''} from your upload. You can still adjust it if needed.`
-          : scanResult?.manualPageFiles.length
-            ? `Manual page review is still needed for ${summarizeLimitedFiles(scanResult.manualPageFiles)}.`
-            : `Upload a supported file and ${APP_NAME} will fill in the page count automatically.`
+          : scanRequired
+            ? 'Your files are in storage. Click Next to start the document scan.'
+            : scanResult?.manualPageFiles.length
+              ? `Manual page review is still needed for ${summarizeLimitedFiles(scanResult.manualPageFiles)}.`
+              : `Upload a supported file and ${APP_NAME} will scan it after you move to the next step.`
     : 'Enter the actual number of pages to print.';
   const colorScanMessage = isUploadSubmission
     ? isScanningFiles
-      ? 'Checking your upload to suggest the best color mode.'
+      ? 'Checking your stored files to suggest the best color mode.'
+      : isUploadingFiles
+        ? 'Uploading your files to storage first before color analysis starts.'
       : scanError
-        ? 'Choose the correct color mode manually because the auto-scan did not finish.'
+        ? 'Choose the correct color mode manually because the storage-based scan did not finish.'
         : hasDetectedColorMode
           ? `Auto-detected ${getDetectedColorLabel(detectedColorModeCode)}. You can still switch this manually.`
-          : scanResult?.manualColorFiles.length
-            ? `Color review is still needed for ${summarizeLimitedFiles(scanResult.manualColorFiles)}.`
-            : 'Choose the correct color mode for this order.'
+          : scanRequired
+            ? 'Color analysis will start after you click Next.'
+            : scanResult?.manualColorFiles.length
+              ? `Color review is still needed for ${summarizeLimitedFiles(scanResult.manualColorFiles)}.`
+              : 'Choose the correct color mode for this order.'
     : 'Choose the correct color mode for this order.';
-  const scanReviewEstimate = useMemo(() => {
-    if (!scanReview) {
-      return null;
-    }
-
-    return calculateEstimate(
-      scanReview.pageCount,
-      {
-        colorModeCode: scanReview.colorModeCode || settings.colorModeCode,
-        copies: settings.copies,
-        finishingCode: settings.finishingCode,
-        paperSizeCode: settings.paperSizeCode,
-        printSideCode: settings.printSideCode,
-      },
-      catalog,
-    );
-  }, [
-    catalog,
-    scanReview,
-    settings.colorModeCode,
-    settings.copies,
-    settings.finishingCode,
-    settings.paperSizeCode,
-    settings.printSideCode,
-  ]);
   const scanReviewColorOption = scanReview
     ? catalog.colorModes.find((mode) => mode.code === scanReview.colorModeCode) ?? null
     : null;
+
+  const resetUploadScanState = () => {
+    setIsScanningFiles(false);
+    setScanError('');
+    setScanResult(null);
+    setScanReview(null);
+  };
+
+  const runUploadScan = async () => {
+    if (!isUploadSubmission || submission.files.length === 0) {
+      setStep(2);
+      return;
+    }
+
+    setIsScanningFiles(true);
+    setScanError('');
+
+    try {
+      const storedResult = await scanStoredSubmissionFiles(submission.storedFiles);
+      const result =
+        storedResult ??
+        (import.meta.env.DEV ? await scanSubmissionFiles(submission.files) : null);
+
+      if (!result) {
+        throw new Error(
+          'The server-side document scan is not available right now. Please check the storage scan configuration and try again.',
+        );
+      }
+
+      setScanResult(result);
+      setScanRequired(false);
+      if (typeof result.pageCount === 'number' && result.pageCount > 0) {
+        setSubmission((prev) => ({
+          ...prev,
+          pageCount: result.pageCount ?? prev.pageCount,
+        }));
+      }
+
+      setScanReview(
+        buildScanReviewState({
+          colorModes: catalog.colorModes,
+          currentColorModeCode: settings.colorModeCode,
+          fallbackPageCount: Math.max(1, submission.fileNames.length),
+          fileNames: submission.fileNames,
+          result,
+        }),
+      );
+    } catch (error) {
+      setScanResult(null);
+      setScanRequired(false);
+      setScanError(
+        error instanceof Error
+          ? error.message
+          : 'We could not scan this file automatically. Please review it manually.',
+      );
+      setScanReview(
+        buildScanReviewState({
+          colorModes: catalog.colorModes,
+          currentColorModeCode: settings.colorModeCode,
+          fallbackPageCount: Math.max(1, submission.fileNames.length),
+          fileNames: submission.fileNames,
+          result: null,
+        }),
+      );
+    } finally {
+      setIsScanningFiles(false);
+    }
+  };
 
   const canProceedFromStepOne =
     customerInfo.name.trim() &&
@@ -587,6 +412,9 @@ export const CreateOrder = () => {
   ];
 
   const handleSubmissionTypeChange = (type: SubmissionType) => {
+    resetUploadScanState();
+    setStorageUploadError('');
+    setScanRequired(false);
     setSubmission((prev) => ({
       ...prev,
       fileNames:
@@ -597,13 +425,17 @@ export const CreateOrder = () => {
         type === prev.type && (type === SubmissionType.FILE || type === SubmissionType.IMAGE)
           ? prev.files
           : [],
+      storedFiles:
+        type === prev.type && (type === SubmissionType.FILE || type === SubmissionType.IMAGE)
+          ? prev.storedFiles
+          : [],
       link: type === SubmissionType.LINK ? prev.link : '',
       note: type === SubmissionType.NOTE ? prev.note : '',
       type,
     }));
   };
 
-  const handleFileChange = (event: React.ChangeEvent<HTMLInputElement>) => {
+  const handleFileChange = async (event: React.ChangeEvent<HTMLInputElement>) => {
     const selectedFiles = Array.from<File>(event.target.files ?? []);
     if (selectedFiles.length === 0) {
       return;
@@ -627,52 +459,67 @@ export const CreateOrder = () => {
       return;
     }
 
-    setScanReviewFileKeys(uniqueSelectedFiles.map(buildFileKey));
-    setSubmission((prev) => ({
-      ...prev,
-      fileNames: [...prev.fileNames, ...uniqueSelectedFiles.map((file) => file.name)],
-      files: [...prev.files, ...uniqueSelectedFiles],
-    }));
+    setIsUploadingFiles(true);
+    setStorageUploadError('');
 
-    event.target.value = '';
+    try {
+      const uploadedFiles =
+        supabase && isSupabaseConfigured
+          ? await uploadOrderAssets(supabase, uniqueSelectedFiles, {
+              kind: 'submission',
+              scope: user?.authUserId ?? getGuestDeviceId(),
+            })
+          : uniqueSelectedFiles.map((file) => ({
+              lastModified: file.lastModified,
+              name: file.name,
+              size: file.size,
+              type: file.type || undefined,
+            }));
+
+      resetUploadScanState();
+      setScanRequired(true);
+      setSubmission((prev) => ({
+        ...prev,
+        fileNames: [...prev.fileNames, ...uniqueSelectedFiles.map((file) => file.name)],
+        files: [...prev.files, ...uniqueSelectedFiles],
+        storedFiles: [...prev.storedFiles, ...uploadedFiles],
+      }));
+    } catch (error) {
+      setStorageUploadError(
+        error instanceof Error
+          ? error.message
+          : 'We could not upload your file to storage yet. Please try again.',
+      );
+    } finally {
+      setIsUploadingFiles(false);
+      event.target.value = '';
+    }
   };
 
   const handleRemoveSelectedFile = (indexToRemove: number) => {
-    const nextScanResult = scanResult
-      ? buildScopedSubmissionScanResult(
-          scanResult.fileResults.filter((_, index) => index !== indexToRemove),
-        )
-      : null;
-
-    skipNextFileScanRef.current = true;
-    setIsScanningFiles(false);
-    setScanError('');
-    setScanResult(nextScanResult);
-    setScanReviewFileKeys([]);
-    setScanReview(null);
+    const remainingFiles = submission.files.filter((_, index) => index !== indexToRemove);
+    resetUploadScanState();
+    setStorageUploadError('');
+    setScanRequired(remainingFiles.length > 0 && isUploadSubmission);
     setSubmission((prev) => ({
       ...prev,
       fileNames: prev.fileNames.filter((_, index) => index !== indexToRemove),
       files: prev.files.filter((_, index) => index !== indexToRemove),
-      pageCount: resolvePageCountFromScanResult(
-        nextScanResult,
-        prev.files.length - 1 > 0 ? prev.pageCount : 1,
-      ),
+      pageCount: remainingFiles.length > 0 ? Math.max(1, remainingFiles.length) : 1,
+      storedFiles: prev.storedFiles.filter((_, index) => index !== indexToRemove),
     }));
   };
 
   const handleClearSelectedFiles = () => {
-    skipNextFileScanRef.current = false;
-    setIsScanningFiles(false);
-    setScanError('');
-    setScanResult(null);
-    setScanReviewFileKeys([]);
-    setScanReview(null);
+    resetUploadScanState();
+    setStorageUploadError('');
+    setScanRequired(false);
     setSubmission((prev) => ({
       ...prev,
       fileNames: [],
       files: [],
       pageCount: 1,
+      storedFiles: [],
     }));
   };
 
@@ -692,13 +539,41 @@ export const CreateOrder = () => {
       }));
     }
 
-    setScanReviewFileKeys([]);
+    setSubmission((prev) => ({
+      ...prev,
+      pageCount: Math.max(1, scanReview.pageCount),
+    }));
     setScanReview(null);
+    setStep(2);
   };
 
   const handleDismissScanReview = () => {
-    setScanReviewFileKeys([]);
     setScanReview(null);
+  };
+
+  const handleNextStep = async () => {
+    if (step === 1) {
+      if (isUploadSubmission) {
+        if (isUploadingFiles) {
+          return;
+        }
+
+        if (scanRequired || !scanResult) {
+          await runUploadScan();
+          return;
+        }
+      }
+
+      setStep(2);
+      return;
+    }
+
+    if (step === 2) {
+      setStep(3);
+      return;
+    }
+
+    await handleSubmit();
   };
 
   const handleSubmit = async () => {
@@ -730,6 +605,7 @@ export const CreateOrder = () => {
             : PaymentStatus.UNPAID,
         pricingBreakdown: estimateBreakdown,
         settings,
+        submissionFiles: submission.storedFiles,
         submissionUploadFiles: submission.files,
         submissionNote: submission.note,
         submissionType: submission.type,
@@ -859,6 +735,7 @@ export const CreateOrder = () => {
               <input
                 id="submission-files-input"
                 type="file"
+                disabled={isUploadingFiles}
                 onChange={handleFileChange}
                 className="sr-only"
                 multiple
@@ -866,14 +743,23 @@ export const CreateOrder = () => {
               />
               <label
                 htmlFor="submission-files-input"
-                className="block cursor-pointer rounded-2xl border-2 border-dashed border-slate-200 p-6 text-center transition-colors hover:border-indigo-400 sm:p-8"
+                className={cn(
+                  'block rounded-2xl border-2 border-dashed border-slate-200 p-6 text-center transition-colors sm:p-8',
+                  isUploadingFiles
+                    ? 'cursor-wait opacity-70'
+                    : 'cursor-pointer hover:border-indigo-400',
+                )}
               >
                 <div className="space-y-2">
                   <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600">
                     <Upload className="w-6 h-6" />
                   </div>
                   <p className="text-sm font-bold text-slate-700">
-                    {submission.fileNames.length > 0 ? 'Add another file' : 'Choose one or more files'}
+                    {isUploadingFiles
+                      ? 'Uploading to storage...'
+                      : submission.fileNames.length > 0
+                        ? 'Add another file'
+                        : 'Choose one or more files'}
                   </p>
                   <p className="text-xs text-slate-400">
                     {submission.type === SubmissionType.FILE
@@ -882,6 +768,12 @@ export const CreateOrder = () => {
                   </p>
                 </div>
               </label>
+
+              {storageUploadError && submission.fileNames.length === 0 ? (
+                <div className="rounded-xl border border-rose-100 bg-rose-50 px-4 py-3 text-sm text-rose-700">
+                  {storageUploadError}
+                </div>
+              ) : null}
 
               {submission.fileNames.length > 0 && (
                 <div className="space-y-4 rounded-2xl border border-slate-200 bg-slate-50 p-4">
@@ -898,7 +790,10 @@ export const CreateOrder = () => {
                     <div className="flex flex-col gap-2 sm:flex-row">
                       <label
                         htmlFor="submission-files-input"
-                        className="inline-flex cursor-pointer items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-700"
+                        className={cn(
+                          'inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white',
+                          isUploadingFiles ? 'cursor-wait opacity-60' : 'cursor-pointer hover:bg-indigo-700',
+                        )}
                       >
                         <Plus className="h-4 w-4" />
                         Add more files
@@ -934,22 +829,35 @@ export const CreateOrder = () => {
                             <div className="min-w-0 space-y-1">
                               <p className="break-words text-sm font-semibold text-slate-700 sm:truncate">{fileName}</p>
                               <p className="text-xs text-slate-500">
-                                {isScanningFiles
-                                  ? 'Scanning file details...'
-                                  : fileScan?.pageCountStatus === 'ready' &&
-                                      typeof fileScan.pageCount === 'number'
-                                    ? `${fileScan.pageCount} page${fileScan.pageCount > 1 ? 's' : ''}`
-                                    : 'Page count needs manual review'}
+                                {isUploadingFiles
+                                  ? 'Uploading to storage...'
+                                  : isScanningFiles
+                                    ? 'Scanning file details...'
+                                    : scanRequired && !fileScan
+                                      ? 'Uploaded to storage'
+                                      : fileScan?.pageCountStatus === 'ready' &&
+                                          typeof fileScan.pageCount === 'number'
+                                        ? `${fileScan.pageCount} page${fileScan.pageCount > 1 ? 's' : ''}`
+                                        : 'Page count needs manual review'}
                                 {' | '}
-                                {isScanningFiles
-                                  ? 'Checking color...'
-                                  : fileScan?.colorStatus === 'ready' &&
-                                      fileScan?.colorModeCode === 'colored'
-                                    ? 'Colored'
-                                    : fileScan?.colorStatus === 'ready' &&
-                                        fileScan?.colorModeCode === 'bw'
-                                      ? 'Black and White'
-                                      : 'Color needs manual review'}
+                                {isUploadingFiles
+                                  ? 'Securing file...'
+                                  : fileScan?.pageCountStatus === 'ready' &&
+                                      typeof fileScan.pageCount === 'number' &&
+                                      scanRequired &&
+                                      !isScanningFiles
+                                    ? 'Ready to scan on Next'
+                                    : isScanningFiles
+                                      ? 'Checking color...'
+                                      : scanRequired && !fileScan
+                                        ? 'Ready to scan on Next'
+                                        : fileScan?.colorStatus === 'ready' &&
+                                            fileScan?.colorModeCode === 'colored'
+                                          ? 'Colored'
+                                          : fileScan?.colorStatus === 'ready' &&
+                                              fileScan?.colorModeCode === 'bw'
+                                            ? 'Black and White'
+                                            : 'Color needs manual review'}
                               </p>
                             </div>
                           </div>
@@ -966,13 +874,13 @@ export const CreateOrder = () => {
                     })}
                   </div>
 
-                  {(isScanningFiles || scanError || scanResult) && (
+                  {(isUploadingFiles || isScanningFiles || storageUploadError || scanError || scanResult || scanRequired) && (
                     <div
                       className={cn(
                         'rounded-xl border px-4 py-3 text-sm',
-                        scanError
+                        storageUploadError || scanError
                           ? 'border-rose-100 bg-rose-50 text-rose-700'
-                          : isScanningFiles
+                          : isUploadingFiles || isScanningFiles
                             ? 'border-indigo-100 bg-indigo-50 text-indigo-700'
                             : hasDetectedPageCount && hasDetectedColorMode
                               ? 'border-emerald-100 bg-emerald-50 text-emerald-700'
@@ -980,19 +888,33 @@ export const CreateOrder = () => {
                       )}
                     >
                       <p className="font-semibold">
-                        {isScanningFiles
-                          ? 'Scanning upload details...'
-                          : scanError
-                            ? 'Automatic scan needs manual follow-up.'
-                            : 'Upload scan summary'}
+                        {isUploadingFiles
+                          ? 'Uploading files to storage...'
+                          : isScanningFiles
+                            ? 'Scanning stored documents...'
+                            : storageUploadError
+                              ? 'Storage upload needs attention.'
+                              : scanError
+                                ? 'Automatic scan needs manual follow-up.'
+                                : scanRequired
+                                  ? 'Files are ready for scan'
+                                  : 'Upload scan summary'}
                       </p>
                       <p className="mt-1">
-                        {pageScanMessage}
-                        {!isScanningFiles && !scanError && hasDetectedColorMode
+                        {storageUploadError || scanError || pageScanMessage}
+                        {!isUploadingFiles &&
+                        !isScanningFiles &&
+                        !storageUploadError &&
+                        !scanError &&
+                        hasDetectedColorMode
                           ? ` Auto-detected color: ${getDetectedColorLabel(detectedColorModeCode)}.`
                           : ''}
                       </p>
-                      {!isScanningFiles && !scanError && scanResult?.manualColorFiles.length ? (
+                      {!isUploadingFiles &&
+                      !isScanningFiles &&
+                      !storageUploadError &&
+                      !scanError &&
+                      scanResult?.manualColorFiles.length ? (
                         <p className="mt-1">
                           Color review needed for {summarizeLimitedFiles(scanResult.manualColorFiles)}.
                         </p>
@@ -1030,45 +952,52 @@ export const CreateOrder = () => {
           )}
         </div>
 
-        <div className="grid grid-cols-1 md:grid-cols-[minmax(0,1fr)_220px] gap-4">
+        {isUploadSubmission ? (
           <div className="rounded-2xl border border-slate-100 bg-slate-50 px-4 py-4">
             <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
-              Page Count
+              Scan Stage
             </p>
-            <p className="mt-1 text-sm text-slate-600">
-              {pageScanMessage}
+            <p className="mt-1 text-sm text-slate-600">{pageScanMessage}</p>
+            <p className="mt-2 text-xs text-slate-500">
+              Your files are uploaded first. The document scan starts only when you click Next.
             </p>
           </div>
-          <div className="space-y-2">
-            <label className="text-sm font-semibold text-slate-600">Number of Pages</label>
-            <input
-              type="number"
-              min={1}
-              step={1}
-              value={submission.pageCount}
-              readOnly={isUploadSubmission}
-              onChange={(event) =>
-                !isUploadSubmission
-                  ? setSubmission((prev) => ({
-                      ...prev,
-                      pageCount: Math.max(1, Number(event.target.value) || 1),
-                    }))
-                  : undefined
-              }
-              className={cn(
-                'w-full rounded-xl border px-4 py-3 outline-none',
-                isUploadSubmission
-                  ? 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-700'
-                  : 'border-slate-200 focus:ring-2 focus:ring-indigo-500',
-              )}
-            />
-            {isUploadSubmission && (
-              <p className="text-xs text-slate-500">
-                This value is filled automatically from the upload scan.
+        ) : (
+          <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_220px]">
+            <div className="rounded-2xl border border-slate-100 bg-slate-50 px-4 py-4">
+              <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
+                Page Count
               </p>
-            )}
+              <p className="mt-1 text-sm text-slate-600">
+                {pageScanMessage}
+              </p>
+            </div>
+            <div className="space-y-2">
+              <label className="text-sm font-semibold text-slate-600">Number of Pages</label>
+              <input
+                type="number"
+                min={1}
+                step={1}
+                value={submission.pageCount}
+                readOnly={isUploadSubmission}
+                onChange={(event) =>
+                  !isUploadSubmission
+                    ? setSubmission((prev) => ({
+                        ...prev,
+                        pageCount: Math.max(1, Number(event.target.value) || 1),
+                      }))
+                    : undefined
+                }
+                className={cn(
+                  'w-full rounded-xl border px-4 py-3 outline-none',
+                  isUploadSubmission
+                    ? 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-700'
+                    : 'border-slate-200 focus:ring-2 focus:ring-indigo-500',
+                )}
+              />
+            </div>
           </div>
-        </div>
+        )}
       </section>
     </motion.div>
   );
@@ -1450,7 +1379,7 @@ export const CreateOrder = () => {
     </div>
   );
 
-  const scanLoadingStages = ['Upload', 'Pages', 'Color', 'Review'];
+  const scanLoadingStages = ['Files', 'Pages', 'Color', 'Review'];
 
   const renderScanOverlay = () => (
     <AnimatePresence>
@@ -1499,7 +1428,7 @@ export const CreateOrder = () => {
 
                 <div className="rounded-[1.4rem] border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-sky-50 p-3.5 sm:rounded-[2rem] sm:p-5">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
-                    <p className="text-sm font-bold text-slate-900">Upload progress</p>
+                    <p className="text-sm font-bold text-slate-900">Scan progress</p>
                     <span className="inline-flex w-fit items-center rounded-full border border-indigo-100 bg-white/90 px-3 py-1 text-xs font-bold text-indigo-600 shadow-sm shadow-indigo-100/80">
                       {submission.fileNames.length} file{submission.fileNames.length > 1 ? 's' : ''}{' '}
                       in queue
@@ -1555,15 +1484,16 @@ export const CreateOrder = () => {
                   Preparing
                 </p>
                 <h4 className="mt-2 text-lg font-black sm:text-xl">Your review card is almost ready</h4>
-                <p className="mt-2 text-[13px] leading-relaxed text-slate-300 sm:text-sm">
-                  A quick summary is on the way so you can confirm the result in one tap.
-                </p>
+                    <p className="mt-2 text-[13px] leading-relaxed text-slate-300 sm:text-sm">
+                      A quick summary is on the way so you can confirm the scan before moving to
+                      the print setup stage.
+                    </p>
 
                 <div className="mt-4 space-y-2.5 sm:mt-5 sm:space-y-3">
                   {[
                     { label: 'Pages', value: 'Counting...' },
                     { label: 'Color', value: 'Checking...' },
-                    { label: 'Price', value: 'Preparing...' },
+                    { label: 'Setup', value: 'Preparing...' },
                   ].map((item, index) => (
                     <motion.div
                       key={item.label}
@@ -1737,18 +1667,12 @@ export const CreateOrder = () => {
 
               <div className="rounded-[1.3rem] border border-slate-200 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 p-4 text-white shadow-xl shadow-indigo-950/10 sm:rounded-[1.5rem] sm:p-5">
                 <p className="text-xs font-black uppercase tracking-[0.28em] text-indigo-200">
-                  Price Review
+                  Scan Preview
                 </p>
-                <p className="mt-3 text-[2rem] font-black leading-none sm:text-3xl">
-                  {scanReviewEstimate ? formatCurrency(scanReviewEstimate.total) : formatCurrency(0)}
+                <p className="mt-3 text-lg font-black leading-tight sm:text-2xl">
+                  Ready for print setup
                 </p>
                 <div className="mt-4 space-y-3 text-sm text-slate-100 sm:mt-5">
-                  <div className="flex items-start justify-between gap-3">
-                    <span className="text-slate-300">Price</span>
-                    <span className="text-right font-bold">
-                      {scanReviewEstimate ? `${formatCurrency(scanReviewEstimate.printRate)} / page` : `${formatCurrency(0)} / page`}
-                    </span>
-                  </div>
                   <div className="flex items-start justify-between gap-3">
                     <span className="text-slate-300">Pages</span>
                     <span className="text-right font-bold">{scanReview.pageCount}</span>
@@ -1763,7 +1687,17 @@ export const CreateOrder = () => {
                     <span className="text-slate-300">Copies</span>
                     <span className="text-right font-bold">x{settings.copies}</span>
                   </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-slate-300">Files</span>
+                    <span className="max-w-[10rem] text-right font-bold sm:max-w-none">
+                      {scanReview.fileNames.length}
+                    </span>
+                  </div>
                 </div>
+                <p className="mt-4 text-xs leading-relaxed text-slate-300">
+                  Billing summary will appear in the next stage after you confirm these scan
+                  results.
+                </p>
               </div>
             </div>
 
@@ -1780,7 +1714,7 @@ export const CreateOrder = () => {
                 onClick={handleApplyScanReview}
                 className="w-full rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-200/70 hover:bg-indigo-700 sm:w-auto"
               >
-                Apply to order
+                Proceed to stage 2
               </button>
             </div>
           </motion.div>
@@ -1793,7 +1727,12 @@ export const CreateOrder = () => {
     <div className="max-w-4xl mx-auto">
       {renderStepIndicator()}
 
-      <div className="grid grid-cols-1 gap-6 lg:grid-cols-3 lg:gap-8">
+      <div
+        className={cn(
+          'grid grid-cols-1 gap-6',
+          step === 1 ? 'lg:gap-0' : 'lg:grid-cols-3 lg:gap-8',
+        )}
+      >
         <div className="space-y-6 lg:col-span-2 lg:space-y-8">
           {!isCatalogReady && (
             <div className="rounded-2xl border border-amber-100 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-700">
@@ -1823,10 +1762,14 @@ export const CreateOrder = () => {
               {step === 1 ? 'Cancel' : 'Back'}
             </button>
             <button
-              onClick={() => (step < 3 ? setStep(step + 1) : void handleSubmit())}
+              onClick={() => void handleNextStep()}
               disabled={
                 (step === 1 &&
-                  (!canProceedFromStepOne || !isCatalogReady || isScanningFiles || Boolean(scanReview))) ||
+                  (!canProceedFromStepOne ||
+                    !isCatalogReady ||
+                    isUploadingFiles ||
+                    isScanningFiles ||
+                    Boolean(scanReview))) ||
                 (step === 3 && !selectedPaymentMethod) ||
                 isSubmitting
               }
@@ -1836,6 +1779,8 @@ export const CreateOrder = () => {
                 ? isSubmitting
                   ? 'Submitting...'
                   : 'Submit Order'
+                : step === 1 && isUploadingFiles
+                  ? 'Uploading...'
                 : step === 1 && isScanningFiles
                   ? 'Scanning...'
                   : 'Next Step'}
@@ -1844,7 +1789,7 @@ export const CreateOrder = () => {
           </div>
         </div>
 
-        {renderSummary()}
+        {step > 1 ? renderSummary() : null}
       </div>
 
       {renderScanOverlay()}
