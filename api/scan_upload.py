@@ -598,17 +598,29 @@ def convert_word_bytes_to_pdf_with_adobe(file_name: str, data: bytes, suffix: st
     client_id = (os.getenv("PDF_SERVICES_CLIENT_ID") or "").strip()
     client_secret = (os.getenv("PDF_SERVICES_CLIENT_SECRET") or "").strip()
     if not client_id or not client_secret:
-        raise RuntimeError("Adobe PDF Services credentials are not configured.")
+        raise RuntimeError("Adobe credentials missing/invalid.")
 
     media_type = WORD_MEDIA_TYPES.get(suffix)
     if not media_type:
         raise RuntimeError(f"Adobe PDF Services does not support {suffix} for this conversion path.")
 
-    token = get_adobe_access_token(client_id, client_secret)
-    upload_uri, asset_id = create_adobe_asset(token, client_id, media_type)
-    upload_adobe_asset(upload_uri, media_type, data)
-    polling_url = submit_adobe_create_pdf_job(token, client_id, asset_id)
-    download_uri = wait_for_adobe_job_completion(token, client_id, polling_url)
+    try:
+        token = get_adobe_access_token(client_id, client_secret)
+    except Exception as exc:
+        raise RuntimeError(f"Adobe token request failed: {exc}") from exc
+
+    try:
+        upload_uri, asset_id = create_adobe_asset(token, client_id, media_type)
+        upload_adobe_asset(upload_uri, media_type, data)
+    except Exception as exc:
+        raise RuntimeError(f"Adobe asset upload failed: {exc}") from exc
+
+    try:
+        polling_url = submit_adobe_create_pdf_job(token, client_id, asset_id)
+        download_uri = wait_for_adobe_job_completion(token, client_id, polling_url)
+    except Exception as exc:
+        raise RuntimeError(f"Adobe createpdf job failed: {exc}") from exc
+
     return download_adobe_asset(download_uri)
 
 

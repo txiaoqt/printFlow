@@ -153,6 +153,14 @@ function buildScanReviewState(args: {
   };
 }
 
+function primaryWarningFromResult(result: SubmissionScanResult | null) {
+  if (!result) {
+    return '';
+  }
+
+  return result.warnings[0] ?? '';
+}
+
 function readNumericMetadata(metadata: Record<string, unknown> | undefined, key: string) {
   const value = metadata?.[key];
   return typeof value === 'number' ? value : undefined;
@@ -294,6 +302,8 @@ export const CreateOrder = () => {
   const hasWordUploads = isUploadSubmission && submission.fileNames.some((fileName) => isWordDocumentName(fileName));
   const hasManualUploadReview = isUploadSubmission && Boolean(scanError);
   const detectedColorModeCode = scanResult?.colorModeCode ?? 'unknown';
+  const scanWarnings = scanResult?.warnings ?? [];
+  const primaryScanWarning = scanWarnings[0] ?? '';
   const hasDetectedColorMode =
     scanResult?.colorStatus === 'ready' && detectedColorModeCode !== 'unknown';
   const detectedPageCount = scanResult?.pageCount;
@@ -382,7 +392,8 @@ export const CreateOrder = () => {
 
       if (hasWordScanWithoutPageEstimate) {
         throw new Error(
-          'This deployment could not estimate the DOC or DOCX page count. Enter it manually, or upload a PDF for exact automatic scanning.',
+          primaryWarningFromResult(result) ||
+            'This deployment could not estimate the DOC or DOCX page count. Enter it manually, or upload a PDF for exact automatic scanning.',
         );
       }
 
@@ -913,6 +924,8 @@ export const CreateOrder = () => {
                         'rounded-xl border px-4 py-3 text-sm',
                         storageUploadError || scanError
                           ? 'border-rose-100 bg-rose-50 text-rose-700'
+                          : scanWarnings.length > 0
+                            ? 'border-amber-100 bg-amber-50 text-amber-700'
                           : isUploadingFiles || isScanningFiles
                             ? 'border-indigo-100 bg-indigo-50 text-indigo-700'
                             : hasDetectedPageCount && hasDetectedColorMode
@@ -929,12 +942,14 @@ export const CreateOrder = () => {
                               ? 'Storage upload needs attention.'
                               : scanError
                                 ? 'Automatic scan needs manual follow-up.'
+                                : scanWarnings.length > 0
+                                  ? 'Scan returned a review note.'
                                 : scanRequired
                                   ? 'Files are ready for scan'
                                   : 'Upload scan summary'}
                       </p>
                       <p className="mt-1">
-                        {storageUploadError || scanError || pageScanMessage}
+                        {storageUploadError || scanError || primaryScanWarning || pageScanMessage}
                         {!isUploadingFiles &&
                         !isScanningFiles &&
                         !storageUploadError &&
@@ -947,6 +962,7 @@ export const CreateOrder = () => {
                       !isScanningFiles &&
                       !storageUploadError &&
                       !scanError &&
+                      !primaryScanWarning &&
                       scanResult?.manualColorFiles.length ? (
                         <p className="mt-1">
                           Color review needed for {summarizeLimitedFiles(scanResult.manualColorFiles)}.

@@ -9,6 +9,7 @@ export interface FileScanResult {
   fileName: string;
   pageCount?: number;
   pageCountStatus: ScanStatus;
+  warnings?: string[];
 }
 
 export interface SubmissionScanResult {
@@ -19,6 +20,7 @@ export interface SubmissionScanResult {
   manualPageFiles: string[];
   pageCount?: number;
   pageCountStatus: ScanStatus;
+  warnings: string[];
 }
 
 const COMMON_IMAGE_EXTENSIONS = new Set([
@@ -284,6 +286,9 @@ function normalizeFileScanResult(result: unknown, fallbackFileName: string): Fil
       : typeof pageCount === 'number'
         ? 'ready'
         : 'needs_review';
+  const warnings = Array.isArray(source.warnings)
+    ? source.warnings.filter((warning): warning is string => typeof warning === 'string' && warning.trim().length > 0)
+    : [];
 
   return {
     colorModeCode,
@@ -291,6 +296,7 @@ function normalizeFileScanResult(result: unknown, fallbackFileName: string): Fil
     fileName: typeof source.fileName === 'string' && source.fileName ? source.fileName : fallbackFileName,
     pageCount,
     pageCountStatus,
+    warnings,
   };
 }
 
@@ -345,6 +351,11 @@ function buildSubmissionScanResult(fileResults: FileScanResult[]): SubmissionSca
     manualPageFiles.length === 0
       ? fileResults.reduce((total, result) => total + (result.pageCount ?? 0), 0)
       : undefined;
+  const warnings = Array.from(
+    new Set(
+      fileResults.flatMap((result) => result.warnings ?? []).filter((warning) => warning.trim().length > 0),
+    ),
+  );
 
   return {
     colorModeCode: hasConfirmedColor ? 'colored' : hasKnownColorForAllFiles ? 'bw' : 'unknown',
@@ -364,6 +375,7 @@ function buildSubmissionScanResult(fileResults: FileScanResult[]): SubmissionSca
         : manualPageFiles.length > 0
           ? 'needs_review'
           : 'ready',
+    warnings,
   };
 }
 
@@ -399,6 +411,7 @@ function createManualReviewResult(fileName: string): FileScanResult {
     colorStatus: 'unavailable',
     fileName,
     pageCountStatus: 'unavailable',
+    warnings: [],
   };
 }
 
@@ -414,6 +427,7 @@ async function scanPdfFile(file: File): Promise<FileScanResult> {
     fileName: file.name,
     pageCount,
     pageCountStatus: typeof pageCount === 'number' ? 'ready' : 'needs_review',
+    warnings: [],
   };
 }
 
@@ -427,6 +441,7 @@ async function scanOpenXmlFile(file: File, matcher: RegExp): Promise<FileScanRes
     fileName: file.name,
     pageCount,
     pageCountStatus: typeof pageCount === 'number' ? 'ready' : 'needs_review',
+    warnings: [],
   };
 }
 
@@ -443,6 +458,7 @@ async function scanDocxFile(file: File): Promise<FileScanResult> {
     fileName: file.name,
     pageCount,
     pageCountStatus: 'needs_review',
+    warnings: [],
   };
 }
 
