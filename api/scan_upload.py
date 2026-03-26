@@ -447,6 +447,26 @@ def scan_docx(file_name: str, data: bytes) -> dict:
     print(
         f"[scan_upload] DOCX scan start file={file_name!r} size={len(data)} aw={aw is not None} fitz={fitz is not None}"
     )
+
+    if os.getenv("VERCEL"):
+        try:
+            heuristic_result = scan_docx_heuristic(file_name, data)
+            warnings = list(heuristic_result.get("warnings", []))
+            warnings.append(
+                "DOCX files use structure-based estimation on this deployment. Upload a PDF for exact automatic page counting."
+            )
+            heuristic_result["warnings"] = warnings
+            print(
+                f"[scan_upload] DOCX heuristic used on Vercel file={file_name!r} pages={heuristic_result.get('pageCount')}"
+            )
+            return heuristic_result
+        except Exception as exc:
+            print(f"[scan_upload] DOCX heuristic failed on Vercel file={file_name!r} error={exc!r}")
+            return create_manual_review_result(
+                file_name,
+                build_word_scan_error_message(file_name, exc),
+            )
+
     renderer_error: str | None = None
 
     if fitz is not None:

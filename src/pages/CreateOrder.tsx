@@ -308,12 +308,14 @@ export const CreateOrder = () => {
         ? hasWordUploads
           ? 'This deployment could not complete the DOC or DOCX scan automatically. Enter the correct page count manually, or upload a PDF for exact automatic detection.'
           : 'The storage-based scan could not finish for this upload. Please review the page count before continuing.'
-        : hasDetectedPageCount
+      : hasDetectedPageCount
           ? `Auto-detected ${detectedPageCount} page${detectedPageCount > 1 ? 's' : ''} from your upload. You can still adjust it if needed.`
           : scanRequired
             ? 'Your files are in storage. Click Next to start the document scan.'
-            : scanResult?.manualPageFiles.length
-              ? `Manual page review is still needed for ${summarizeLimitedFiles(scanResult.manualPageFiles)}.`
+            : hasWordUploads && scanResult?.manualPageFiles.length
+              ? 'Word files use an estimated page count in this deployed app. Review and adjust the count before continuing, or upload a PDF for exact automatic detection.'
+              : scanResult?.manualPageFiles.length
+                ? `Manual page review is still needed for ${summarizeLimitedFiles(scanResult.manualPageFiles)}.`
               : `Upload a supported file and ${APP_NAME} will scan it after you move to the next step.`
     : 'Enter the actual number of pages to print.';
   const colorScanMessage = isUploadSubmission
@@ -325,12 +327,14 @@ export const CreateOrder = () => {
         ? hasWordUploads
           ? 'Choose the correct color mode manually for this Word upload, or upload a PDF if you want automatic detection.'
           : 'Choose the correct color mode manually because the storage-based scan did not finish.'
-        : hasDetectedColorMode
+      : hasDetectedColorMode
           ? `Auto-detected ${getDetectedColorLabel(detectedColorModeCode)}. You can still switch this manually.`
           : scanRequired
             ? 'Color analysis will start after you click Next.'
-            : scanResult?.manualColorFiles.length
-              ? `Color review is still needed for ${summarizeLimitedFiles(scanResult.manualColorFiles)}.`
+            : hasWordUploads && scanResult?.manualColorFiles.length
+              ? 'Word file color detection is estimated in this deployed app. Review the color mode before continuing, or upload a PDF for exact automatic detection.'
+              : scanResult?.manualColorFiles.length
+                ? `Color review is still needed for ${summarizeLimitedFiles(scanResult.manualColorFiles)}.`
               : 'Choose the correct color mode for this order.'
     : 'Choose the correct color mode for this order.';
   const scanReviewColorOption = scanReview
