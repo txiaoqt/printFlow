@@ -835,13 +835,13 @@ export const CreateOrder = () => {
           <Upload className="w-5 h-5 text-indigo-500" />
           Submission Method
         </h3>
-        <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 md:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-4">
           {submissionOptions.map((item) => (
             <button
               key={item.type}
               onClick={() => handleSubmissionTypeChange(item.type)}
               className={cn(
-                'flex min-h-[5.75rem] flex-col items-center justify-center gap-2 rounded-2xl border-2 p-3 text-center transition-all sm:min-h-0 sm:p-4',
+                'flex min-h-[5.25rem] flex-col items-center justify-center gap-2 rounded-2xl border-2 p-3 text-center transition-all sm:min-h-0 sm:p-4',
                 submission.type === item.type
                   ? 'border-indigo-600 bg-indigo-50 text-indigo-700 shadow-md'
                   : 'border-slate-100 hover:border-indigo-200 text-slate-500',
