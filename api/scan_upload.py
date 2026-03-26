@@ -329,13 +329,16 @@ def scan_file(file_name: str, data: bytes) -> dict:
     return create_manual_review_result(file_name)
 
 
-def create_manual_review_result(file_name: str) -> dict:
-    return {
+def create_manual_review_result(file_name: str, warning: str | None = None) -> dict:
+    result = {
         "colorModeCode": "unknown",
         "colorStatus": "unavailable",
         "fileName": file_name,
         "pageCountStatus": "unavailable",
     }
+    if warning:
+        result["warnings"] = [warning]
+    return result
 
 
 def scan_pdf(file_name: str, data: bytes) -> dict:
@@ -366,24 +369,36 @@ def scan_pdf(file_name: str, data: bytes) -> dict:
 
 def scan_doc(file_name: str, data: bytes) -> dict:
     if fitz is None:
-        raise AccurateWordScanError(build_word_scan_error_message(file_name, FITZ_IMPORT_ERROR))
+        return create_manual_review_result(
+            file_name,
+            build_word_scan_error_message(file_name, FITZ_IMPORT_ERROR),
+        )
 
     try:
         result = scan_word_document(file_name, data)
     except Exception as exc:
-        raise AccurateWordScanError(build_word_scan_error_message(file_name, exc)) from exc
+        return create_manual_review_result(
+            file_name,
+            build_word_scan_error_message(file_name, exc),
+        )
 
     return build_result_payload(file_name, result)
 
 
 def scan_docx(file_name: str, data: bytes) -> dict:
     if fitz is None:
-        raise AccurateWordScanError(build_word_scan_error_message(file_name, FITZ_IMPORT_ERROR))
+        return create_manual_review_result(
+            file_name,
+            build_word_scan_error_message(file_name, FITZ_IMPORT_ERROR),
+        )
 
     try:
         result = scan_word_document(file_name, data)
     except Exception as exc:
-        raise AccurateWordScanError(build_word_scan_error_message(file_name, exc)) from exc
+        return create_manual_review_result(
+            file_name,
+            build_word_scan_error_message(file_name, exc),
+        )
 
     return build_result_payload(file_name, result)
 
