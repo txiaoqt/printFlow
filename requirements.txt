@@ -1,2 +1,3 @@
 PyMuPDF
-aspose-words
+aspose-words; python_version < "3.14"
+pdfservices-sdk

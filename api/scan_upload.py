@@ -35,6 +35,32 @@ except Exception as exc:
     aw = None
     ASPOSE_IMPORT_ERROR = f"{type(exc).__name__}: {exc}"
 
+try:
+    from adobe.pdfservices.operation.auth.service_principal_credentials import (
+        ServicePrincipalCredentials,
+    )
+    from adobe.pdfservices.operation.exception.exceptions import (
+        SdkException,
+        ServiceApiException,
+        ServiceUsageException,
+    )
+    from adobe.pdfservices.operation.pdf_services import PDFServices
+    from adobe.pdfservices.operation.pdf_services_media_type import PDFServicesMediaType
+    from adobe.pdfservices.operation.pdfjobs.jobs.create_pdf_job import CreatePDFJob
+    from adobe.pdfservices.operation.pdfjobs.result.create_pdf_result import CreatePDFResult
+
+    ADOBE_SDK_IMPORT_ERROR = None
+except Exception as exc:
+    ServicePrincipalCredentials = None
+    SdkException = None
+    ServiceApiException = None
+    ServiceUsageException = None
+    PDFServices = None
+    PDFServicesMediaType = None
+    CreatePDFJob = None
+    CreatePDFResult = None
+    ADOBE_SDK_IMPORT_ERROR = f"{type(exc).__name__}: {exc}"
+
 
 COMMON_IMAGE_EXTENSIONS = {"avif", "bmp", "gif", "jpeg", "jpg", "png", "svg", "webp"}
 PDF_EXTENSIONS = {".pdf"}
@@ -52,6 +78,10 @@ ADOBE_POLL_TIMEOUT_SECONDS = 45
 WORD_MEDIA_TYPES = {
     ".doc": "application/msword",
     ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+}
+ADOBE_SDK_WORD_MEDIA_TYPES = {
+    ".doc": "DOC",
+    ".docx": "DOCX",
 }
 
 WORD_TO_PDF_SCRIPT = r"""
@@ -594,12 +624,115 @@ def has_adobe_pdf_services_credentials() -> bool:
     )
 
 
+def has_adobe_pdf_services_sdk() -> bool:
+    return all(
+        dependency is not None
+        for dependency in (
+            ServicePrincipalCredentials,
+            PDFServices,
+            PDFServicesMediaType,
+            CreatePDFJob,
+            CreatePDFResult,
+        )
+    )
+
+
 def convert_word_bytes_to_pdf_with_adobe(file_name: str, data: bytes, suffix: str) -> bytes:
     client_id = (os.getenv("PDF_SERVICES_CLIENT_ID") or "").strip()
     client_secret = (os.getenv("PDF_SERVICES_CLIENT_SECRET") or "").strip()
     if not client_id or not client_secret:
         raise RuntimeError("Adobe credentials missing/invalid.")
 
+    sdk_error: RuntimeError | None = None
+    if has_adobe_pdf_services_sdk():
+        try:
+            return convert_word_bytes_to_pdf_with_adobe_sdk(
+                file_name,
+                data,
+                suffix,
+                client_id=client_id,
+                client_secret=client_secret,
+            )
+        except Exception as exc:
+            sdk_error = RuntimeError(f"Adobe SDK conversion failed: {exc}")
+            debug_log(f"[scan_upload] Adobe SDK conversion failed file={file_name!r} error={exc!r}")
+    elif ADOBE_SDK_IMPORT_ERROR:
+        debug_log(
+            "[scan_upload] Adobe SDK unavailable "
+            f"file={file_name!r} import_error={ADOBE_SDK_IMPORT_ERROR!r}"
+        )
+
+    rest_error: RuntimeError | None = None
+    try:
+        return convert_word_bytes_to_pdf_with_adobe_rest(data, suffix, client_id, client_secret)
+    except Exception as exc:
+        rest_error = RuntimeError(str(exc))
+        debug_log(f"[scan_upload] Adobe REST conversion failed file={file_name!r} error={exc!r}")
+
+    if sdk_error is not None and rest_error is not None:
+        raise RuntimeError(f"{sdk_error} {rest_error}") from rest_error
+    if sdk_error is not None:
+        raise sdk_error
+    if rest_error is not None:
+        raise rest_error
+
+    raise RuntimeError("Adobe PDF conversion failed without returning a result.")
+
+
+def convert_word_bytes_to_pdf_with_adobe_sdk(
+    file_name: str,
+    data: bytes,
+    suffix: str,
+    *,
+    client_id: str,
+    client_secret: str,
+) -> bytes:
+    if not has_adobe_pdf_services_sdk():
+        raise RuntimeError(
+            "Adobe Python SDK is not available in this environment."
+            + (f" Import error: {ADOBE_SDK_IMPORT_ERROR}" if ADOBE_SDK_IMPORT_ERROR else "")
+        )
+
+    media_type_name = ADOBE_SDK_WORD_MEDIA_TYPES.get(suffix)
+    media_type = getattr(PDFServicesMediaType, media_type_name, None) if media_type_name else None
+    if media_type is None:
+        raise RuntimeError(f"Adobe PDF Services SDK does not support {suffix} for this conversion path.")
+
+    credentials = ServicePrincipalCredentials(
+        client_id=client_id,
+        client_secret=client_secret,
+    )
+    pdf_services = PDFServices(credentials=credentials)
+
+    try:
+        input_asset = pdf_services.upload(input_stream=data, mime_type=media_type)
+        create_pdf_job = CreatePDFJob(input_asset)
+        location = pdf_services.submit(create_pdf_job)
+        pdf_services_response = pdf_services.get_job_result(location, CreatePDFResult)
+        result_asset = pdf_services_response.get_result().get_asset()
+        stream_asset = pdf_services.get_content(result_asset)
+        pdf_bytes = stream_asset.get_input_stream()
+    except (ServiceApiException, ServiceUsageException, SdkException) as exc:
+        raise RuntimeError(str(exc)) from exc
+    except Exception as exc:
+        raise RuntimeError(f"Unexpected Adobe SDK error: {exc}") from exc
+
+    if not isinstance(pdf_bytes, (bytes, bytearray)) or not pdf_bytes:
+        raise RuntimeError("Adobe PDF Services SDK returned an empty PDF stream.")
+
+    debug_log(
+        "[scan_upload] Adobe SDK conversion succeeded "
+        f"file={file_name!r} suffix={suffix!r} bytes={len(pdf_bytes)}"
+    )
+    return bytes(pdf_bytes)
+
+
+def convert_word_bytes_to_pdf_with_adobe_rest(
+    data: bytes,
+    suffix: str,
+    client_id: str,
+    client_secret: str,
+) -> bytes:
     media_type = WORD_MEDIA_TYPES.get(suffix)
     if not media_type:
         raise RuntimeError(f"Adobe PDF Services does not support {suffix} for this conversion path.")
@@ -705,10 +838,26 @@ def wait_for_adobe_job_completion(token: str, client_id: str, polling_url: str) 
         status = str(payload.get("status", "")).lower()
 
         if status == "done":
-            download_uri = payload.get("downloadUri") or payload.get("dowloadUri")
+            asset = payload.get("asset")
+            asset_record = asset if isinstance(asset, dict) else {}
+            result = payload.get("result")
+            result_record = result if isinstance(result, dict) else {}
+            result_asset = result_record.get("asset")
+            result_asset_record = result_asset if isinstance(result_asset, dict) else {}
+            download_uri = (
+                payload.get("downloadUri")
+                or payload.get("dowloadUri")
+                or asset_record.get("downloadUri")
+                or asset_record.get("downloadURI")
+                or result_asset_record.get("downloadUri")
+                or result_asset_record.get("downloadURI")
+            )
             if isinstance(download_uri, str) and download_uri:
                 return download_uri
-            raise RuntimeError("Adobe PDF Services completed the job but did not return a download URL.")
+            raise RuntimeError(
+                "Adobe PDF Services completed the job but did not return a download URL. "
+                f"Response keys: {sorted(payload.keys())}"
+            )
 
         if status == "failed":
             raise RuntimeError(f"Adobe PDF Services failed to convert the document: {payload}")
