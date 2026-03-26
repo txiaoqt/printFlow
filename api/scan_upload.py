@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import time
 import uuid
 import zipfile
 from dataclasses import dataclass
@@ -16,7 +17,7 @@ from email.policy import default
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
 from urllib.error import HTTPError, URLError
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 from urllib.request import Request, urlopen
 
 try:
@@ -42,6 +43,15 @@ DEFAULT_DPI = 96
 DEFAULT_CHANNEL_DELTA = 15
 DEFAULT_MIN_COLOR_RATIO = 0.0002
 DEFAULT_MIN_COLOR_PIXELS = 100
+ADOBE_TOKEN_URL = "https://pdf-services.adobe.io/token"
+ADOBE_ASSETS_URL = "https://pdf-services.adobe.io/assets"
+ADOBE_CREATE_PDF_URL = "https://pdf-services.adobe.io/operation/createpdf"
+ADOBE_POLL_INTERVAL_SECONDS = 1.5
+ADOBE_POLL_TIMEOUT_SECONDS = 45
+WORD_MEDIA_TYPES = {
+    ".doc": "application/msword",
+    ".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+}
 
 WORD_TO_PDF_SCRIPT = r"""
 param(
@@ -426,14 +436,12 @@ def scan_pdf(file_name: str, data: bytes) -> dict:
 
 
 def scan_doc(file_name: str, data: bytes) -> dict:
-    if fitz is None:
-        return create_manual_review_result(
-            file_name,
-            build_word_scan_error_message(file_name, FITZ_IMPORT_ERROR),
-        )
-
     try:
-        result = scan_word_document(file_name, data)
+        result = scan_word_document(
+            file_name,
+            data,
+            allow_local_renderer=not bool(os.getenv("VERCEL")),
+        )
     except Exception as exc:
         return create_manual_review_result(
             file_name,
@@ -450,10 +458,20 @@ def scan_docx(file_name: str, data: bytes) -> dict:
 
     if os.getenv("VERCEL"):
         try:
+            result = scan_word_document(file_name, data, allow_local_renderer=False)
+            payload = build_result_payload(file_name, result)
+            print(
+                f"[scan_upload] DOCX Adobe conversion used on Vercel file={file_name!r} pages={payload.get('pageCount')}"
+            )
+            return payload
+        except Exception as exc:
+            print(f"[scan_upload] DOCX Adobe/Vercel render failed file={file_name!r} error={exc!r}")
+
+        try:
             heuristic_result = scan_docx_heuristic(file_name, data)
             warnings = list(heuristic_result.get("warnings", []))
             warnings.append(
-                "DOCX files use structure-based estimation on this deployment. Upload a PDF for exact automatic page counting."
+                "DOCX files use structure-based estimation on this deployment when Adobe conversion is unavailable. Upload a PDF for exact automatic page counting."
             )
             heuristic_result["warnings"] = warnings
             print(
@@ -505,10 +523,36 @@ def scan_docx(file_name: str, data: bytes) -> dict:
         )
 
 
-def scan_word_document(file_name: str, data: bytes) -> DocumentResult:
+def scan_word_document(
+    file_name: str,
+    data: bytes,
+    *,
+    allow_local_renderer: bool = True,
+) -> DocumentResult:
     suffix = Path(file_name).suffix.lower()
     if suffix not in WORD_EXTENSIONS:
         raise ValueError(f"Unsupported Word file type: {suffix}")
+
+    if has_adobe_pdf_services_credentials():
+        try:
+            pdf_bytes = convert_word_bytes_to_pdf_with_adobe(file_name, data, suffix)
+            result = analyze_pdf_bytes(
+                pdf_bytes,
+                original_name=file_name,
+                file_type="word",
+                expected_page_count=None,
+            )
+            result.engine = "adobe-pdf-services + pymupdf"
+            return result
+        except Exception as exc:
+            print(f"[scan_upload] Adobe conversion failed file={file_name!r} error={exc!r}")
+            if not allow_local_renderer:
+                raise
+
+    if not allow_local_renderer:
+        raise RuntimeError(
+            "Adobe PDF Services is not configured or failed, and local Word rendering is disabled in this environment."
+        )
 
     temp_dir = create_scan_temp_dir()
     try:
@@ -531,6 +575,149 @@ def scan_word_document(file_name: str, data: bytes) -> DocumentResult:
             pass
         except PermissionError:
             pass
+
+
+def has_adobe_pdf_services_credentials() -> bool:
+    return bool(
+        (os.getenv("PDF_SERVICES_CLIENT_ID") or "").strip()
+        and (os.getenv("PDF_SERVICES_CLIENT_SECRET") or "").strip()
+    )
+
+
+def convert_word_bytes_to_pdf_with_adobe(file_name: str, data: bytes, suffix: str) -> bytes:
+    client_id = (os.getenv("PDF_SERVICES_CLIENT_ID") or "").strip()
+    client_secret = (os.getenv("PDF_SERVICES_CLIENT_SECRET") or "").strip()
+    if not client_id or not client_secret:
+        raise RuntimeError("Adobe PDF Services credentials are not configured.")
+
+    media_type = WORD_MEDIA_TYPES.get(suffix)
+    if not media_type:
+        raise RuntimeError(f"Adobe PDF Services does not support {suffix} for this conversion path.")
+
+    token = get_adobe_access_token(client_id, client_secret)
+    upload_uri, asset_id = create_adobe_asset(token, client_id, media_type)
+    upload_adobe_asset(upload_uri, media_type, data)
+    polling_url = submit_adobe_create_pdf_job(token, client_id, asset_id)
+    download_uri = wait_for_adobe_job_completion(token, client_id, polling_url)
+    return download_adobe_asset(download_uri)
+
+
+def get_adobe_access_token(client_id: str, client_secret: str) -> str:
+    request = Request(
+        ADOBE_TOKEN_URL,
+        data=urlencode({
+            "client_id": client_id,
+            "client_secret": client_secret,
+        }).encode("utf-8"),
+        headers={"Content-Type": "application/x-www-form-urlencoded"},
+        method="POST",
+    )
+    payload, _ = read_json_http_response(request)
+    access_token = payload.get("access_token")
+    if not isinstance(access_token, str) or not access_token:
+        raise RuntimeError("Adobe PDF Services did not return an access token.")
+    return access_token
+
+
+def create_adobe_asset(token: str, client_id: str, media_type: str) -> tuple[str, str]:
+    request = Request(
+        ADOBE_ASSETS_URL,
+        data=json.dumps({"mediaType": media_type}).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+            "X-API-Key": client_id,
+        },
+        method="POST",
+    )
+    payload, _ = read_json_http_response(request)
+    upload_uri = payload.get("uploadUri")
+    asset_id = payload.get("assetID")
+    if not isinstance(upload_uri, str) or not isinstance(asset_id, str):
+        raise RuntimeError("Adobe PDF Services did not return upload details for the asset.")
+    return upload_uri, asset_id
+
+
+def upload_adobe_asset(upload_uri: str, media_type: str, data: bytes) -> None:
+    request = Request(
+        upload_uri,
+        data=data,
+        headers={"Content-Type": media_type},
+        method="PUT",
+    )
+    with urlopen(request, timeout=60) as response:
+        response.read()
+
+
+def submit_adobe_create_pdf_job(token: str, client_id: str, asset_id: str) -> str:
+    request = Request(
+        ADOBE_CREATE_PDF_URL,
+        data=json.dumps({"assetID": asset_id}).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {token}",
+            "Content-Type": "application/json",
+            "x-api-key": client_id,
+        },
+        method="POST",
+    )
+    _, headers = read_json_http_response(request, allow_empty_body=True)
+    location = headers.get("location")
+    if not location:
+        raise RuntimeError("Adobe PDF Services did not return a polling location for the job.")
+    return location
+
+
+def wait_for_adobe_job_completion(token: str, client_id: str, polling_url: str) -> str:
+    deadline = time.time() + ADOBE_POLL_TIMEOUT_SECONDS
+
+    while time.time() < deadline:
+        request = Request(
+            polling_url,
+            headers={
+                "Authorization": f"Bearer {token}",
+                "x-api-key": client_id,
+            },
+            method="GET",
+        )
+        payload, _ = read_json_http_response(request)
+        status = str(payload.get("status", "")).lower()
+
+        if status == "done":
+            download_uri = payload.get("downloadUri") or payload.get("dowloadUri")
+            if isinstance(download_uri, str) and download_uri:
+                return download_uri
+            raise RuntimeError("Adobe PDF Services completed the job but did not return a download URL.")
+
+        if status == "failed":
+            raise RuntimeError(f"Adobe PDF Services failed to convert the document: {payload}")
+
+        time.sleep(ADOBE_POLL_INTERVAL_SECONDS)
+
+    raise RuntimeError("Adobe PDF Services timed out while converting the document.")
+
+
+def download_adobe_asset(download_uri: str) -> bytes:
+    request = Request(download_uri, method="GET")
+    with urlopen(request, timeout=60) as response:
+        return response.read()
+
+
+def read_json_http_response(request: Request, allow_empty_body: bool = False) -> tuple[dict, object]:
+    try:
+        with urlopen(request, timeout=60) as response:
+            raw_body = response.read()
+            if not raw_body:
+                if allow_empty_body:
+                    return {}, response.headers
+                raise RuntimeError("The remote service returned an empty response body.")
+
+            payload = json.loads(raw_body.decode("utf-8"))
+            return payload, response.headers
+    except HTTPError as exc:
+        error_body = exc.read().decode("utf-8", errors="ignore").strip()
+        raise RuntimeError(
+            f"Adobe PDF Services request failed ({exc.code}): {error_body or exc.reason}"
+        ) from exc
 
 
 def create_scan_temp_dir() -> Path:

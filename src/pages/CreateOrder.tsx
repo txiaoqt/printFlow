@@ -313,7 +313,7 @@ export const CreateOrder = () => {
           : scanRequired
             ? 'Your files are in storage. Click Next to start the document scan.'
             : hasWordUploads && scanResult?.manualPageFiles.length
-              ? 'Word files use an estimated page count in this deployed app. Review and adjust the count before continuing, or upload a PDF for exact automatic detection.'
+              ? 'The Word-file conversion scan could not finish, so this page count is estimated. Review and adjust it before continuing, or upload a PDF for exact automatic detection.'
               : scanResult?.manualPageFiles.length
                 ? `Manual page review is still needed for ${summarizeLimitedFiles(scanResult.manualPageFiles)}.`
               : `Upload a supported file and ${APP_NAME} will scan it after you move to the next step.`
@@ -332,7 +332,7 @@ export const CreateOrder = () => {
           : scanRequired
             ? 'Color analysis will start after you click Next.'
             : hasWordUploads && scanResult?.manualColorFiles.length
-              ? 'Word file color detection is estimated in this deployed app. Review the color mode before continuing, or upload a PDF for exact automatic detection.'
+              ? 'The Word-file conversion scan could not finish, so review the color mode before continuing, or upload a PDF for exact automatic detection.'
               : scanResult?.manualColorFiles.length
                 ? `Color review is still needed for ${summarizeLimitedFiles(scanResult.manualColorFiles)}.`
               : 'Choose the correct color mode for this order.'
