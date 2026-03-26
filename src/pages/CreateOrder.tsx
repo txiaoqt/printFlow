@@ -43,6 +43,11 @@ function buildFileKey(file: File) {
   return `${file.name}:${file.size}:${file.lastModified}`;
 }
 
+function isWordDocumentName(fileName: string) {
+  const normalized = fileName.trim().toLowerCase();
+  return normalized.endsWith('.doc') || normalized.endsWith('.docx');
+}
+
 function summarizeSubmissionFiles(fileNames: string[]) {
   if (fileNames.length === 0) {
     return undefined;
@@ -354,6 +359,27 @@ export const CreateOrder = () => {
         );
       }
 
+      const hasIncompleteWordScan =
+        !import.meta.env.DEV &&
+        submission.fileNames.some((fileName, index) => {
+          if (!isWordDocumentName(fileName)) {
+            return false;
+          }
+
+          const fileResult = result.fileResults[index];
+          return (
+            !fileResult ||
+            fileResult.pageCountStatus !== 'ready' ||
+            fileResult.colorStatus !== 'ready'
+          );
+        });
+
+      if (hasIncompleteWordScan) {
+        throw new Error(
+          'The Vercel deployment could not complete the server-side Word scan. Check SUPABASE_SERVICE_ROLE_KEY, Python dependencies, and the deployment logs before trying again.',
+        );
+      }
+
       setScanResult(result);
       setScanRequired(false);
       if (typeof result.pageCount === 'number' && result.pageCount > 0) {
@@ -374,21 +400,13 @@ export const CreateOrder = () => {
       );
     } catch (error) {
       setScanResult(null);
-      setScanRequired(false);
+      setScanRequired(true);
       setScanError(
         error instanceof Error
           ? error.message
           : 'We could not scan this file automatically. Please review it manually.',
       );
-      setScanReview(
-        buildScanReviewState({
-          colorModes: catalog.colorModes,
-          currentColorModeCode: settings.colorModeCode,
-          fallbackPageCount: Math.max(1, submission.fileNames.length),
-          fileNames: submission.fileNames,
-          result: null,
-        }),
-      );
+      setScanReview(null);
     } finally {
       setIsScanningFiles(false);
     }

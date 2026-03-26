@@ -8,6 +8,7 @@ import re
 import shutil
 import subprocess
 import tempfile
+import uuid
 import zipfile
 from dataclasses import dataclass
 from email.parser import BytesParser
@@ -20,13 +21,17 @@ from urllib.request import Request, urlopen
 
 try:
     import fitz
-except ImportError:
+    FITZ_IMPORT_ERROR = None
+except ImportError as exc:
     fitz = None
+    FITZ_IMPORT_ERROR = str(exc)
 
 try:
     import aspose.words as aw
-except ImportError:
+    ASPOSE_IMPORT_ERROR = None
+except ImportError as exc:
     aw = None
+    ASPOSE_IMPORT_ERROR = str(exc)
 
 
 COMMON_IMAGE_EXTENSIONS = {"avif", "bmp", "gif", "jpeg", "jpg", "png", "svg", "webp"}
@@ -105,6 +110,10 @@ class DocumentResult:
     warnings: list[str]
 
 
+class AccurateWordScanError(RuntimeError):
+    """Raised when a Word document cannot be scanned with an exact renderer."""
+
+
 class handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         try:
@@ -120,7 +129,15 @@ class handler(BaseHTTPRequestHandler):
             self.respond(400, {"error": "No files were uploaded for scanning."})
             return
 
-        file_results = [scan_file(file_name, data) for file_name, data in files]
+        try:
+            file_results = [scan_file(file_name, data) for file_name, data in files]
+        except AccurateWordScanError as error:
+            self.respond(500, {"error": str(error)})
+            return
+        except Exception as error:
+            self.respond(500, {"error": f"Unexpected scan failure: {error}"})
+            return
+
         response = build_submission_result(file_results)
         self.respond(200, response)
 
@@ -282,16 +299,19 @@ def build_submission_result(file_results: list[dict]) -> dict:
 def scan_file(file_name: str, data: bytes) -> dict:
     extension = get_extension(file_name)
 
-    try:
-        if extension == "pdf":
+    if extension == "pdf":
+        try:
             return scan_pdf(file_name, data)
+        except Exception:
+            return create_manual_review_result(file_name)
 
-        if extension == "doc":
-            return scan_doc(file_name, data)
+    if extension == "doc":
+        return scan_doc(file_name, data)
 
-        if extension == "docx":
-            return scan_docx(file_name, data)
+    if extension == "docx":
+        return scan_docx(file_name, data)
 
+    try:
         if extension == "pptx":
             return scan_pptx(file_name, data)
 
@@ -346,21 +366,26 @@ def scan_pdf(file_name: str, data: bytes) -> dict:
 
 def scan_doc(file_name: str, data: bytes) -> dict:
     if fitz is None:
-        return create_manual_review_result(file_name)
+        raise AccurateWordScanError(build_word_scan_error_message(file_name, FITZ_IMPORT_ERROR))
 
-    result = scan_word_document(file_name, data)
+    try:
+        result = scan_word_document(file_name, data)
+    except Exception as exc:
+        raise AccurateWordScanError(build_word_scan_error_message(file_name, exc)) from exc
+
     return build_result_payload(file_name, result)
 
 
 def scan_docx(file_name: str, data: bytes) -> dict:
-    if fitz is not None:
-        try:
-            result = scan_word_document(file_name, data)
-            return build_result_payload(file_name, result)
-        except Exception:
-            pass
+    if fitz is None:
+        raise AccurateWordScanError(build_word_scan_error_message(file_name, FITZ_IMPORT_ERROR))
 
-    return scan_docx_heuristic(file_name, data)
+    try:
+        result = scan_word_document(file_name, data)
+    except Exception as exc:
+        raise AccurateWordScanError(build_word_scan_error_message(file_name, exc)) from exc
+
+    return build_result_payload(file_name, result)
 
 
 def scan_word_document(file_name: str, data: bytes) -> DocumentResult:
@@ -368,8 +393,8 @@ def scan_word_document(file_name: str, data: bytes) -> DocumentResult:
     if suffix not in WORD_EXTENSIONS:
         raise ValueError(f"Unsupported Word file type: {suffix}")
 
-    with tempfile.TemporaryDirectory(prefix="page-scan-") as temp_dir_name:
-        temp_dir = Path(temp_dir_name)
+    temp_dir = create_scan_temp_dir()
+    try:
         source_path = temp_dir / ensure_file_name(file_name, suffix)
         temp_base = temp_dir / "scan"
         source_path.write_bytes(data)
@@ -382,6 +407,24 @@ def scan_word_document(file_name: str, data: bytes) -> DocumentResult:
         )
         result.engine = "aspose.words + pymupdf" if aw is not None else "microsoft-word + pymupdf"
         return result
+    finally:
+        try:
+            shutil.rmtree(temp_dir)
+        except FileNotFoundError:
+            pass
+        except PermissionError:
+            pass
+
+
+def create_scan_temp_dir() -> Path:
+    if os.getenv("VERCEL"):
+        temp_root = Path(tempfile.gettempdir())
+    else:
+        temp_root = Path.cwd()
+
+    temp_dir = temp_root / f"page-scan-{uuid.uuid4().hex}"
+    temp_dir.mkdir(parents=True, exist_ok=False)
+    return temp_dir
 
 
 def build_result_payload(file_name: str, result: DocumentResult) -> dict:
@@ -394,6 +437,29 @@ def build_result_payload(file_name: str, result: DocumentResult) -> dict:
         "pageCountStatus": "ready",
         "warnings": result.warnings,
     }
+
+
+def build_word_scan_error_message(file_name: str, error: object) -> str:
+    details = str(error).strip() if error else ""
+    import_detail = f"Aspose import error: {ASPOSE_IMPORT_ERROR}" if ASPOSE_IMPORT_ERROR else ""
+
+    message_parts = [
+        f"Accurate Word scanning could not be completed for '{file_name}'.",
+        "The server needs a real Word rendering engine for DOC and DOCX files.",
+    ]
+
+    if aw is None:
+        message_parts.append(
+            "On Vercel, make sure Aspose.Words installs and loads successfully because Microsoft Word automation is not available there."
+        )
+
+    if import_detail:
+        message_parts.append(import_detail)
+
+    if details:
+        message_parts.append(f"Details: {details}")
+
+    return " ".join(message_parts)
 
 
 def ensure_file_name(file_name: str, suffix: str) -> str:
