@@ -365,7 +365,7 @@ export const CreateOrder = () => {
         );
       }
 
-      const hasIncompleteWordScan =
+      const hasWordScanWithoutPageEstimate =
         !import.meta.env.DEV &&
         submission.fileNames.some((fileName, index) => {
           if (!isWordDocumentName(fileName)) {
@@ -373,16 +373,12 @@ export const CreateOrder = () => {
           }
 
           const fileResult = result.fileResults[index];
-          return (
-            !fileResult ||
-            fileResult.pageCountStatus !== 'ready' ||
-            fileResult.colorStatus !== 'ready'
-          );
+          return !fileResult || typeof fileResult.pageCount !== 'number' || fileResult.pageCount < 1;
         });
 
-      if (hasIncompleteWordScan) {
+      if (hasWordScanWithoutPageEstimate) {
         throw new Error(
-          'The Vercel deployment could not complete the server-side Word scan. Check SUPABASE_SERVICE_ROLE_KEY, Python dependencies, and the deployment logs before trying again.',
+          'This deployment could not estimate the DOC or DOCX page count. Enter it manually, or upload a PDF for exact automatic scanning.',
         );
       }
 
@@ -1659,12 +1655,33 @@ export const CreateOrder = () => {
                     <p className="text-[11px] font-black uppercase tracking-[0.28em] text-indigo-500">
                       {scanReview.pageDetected ? 'Auto page count' : 'Page count estimate'}
                     </p>
-                    <p className="mt-2 text-[2rem] font-black leading-none text-slate-950 sm:text-4xl">
-                      {scanReview.pageCount}
-                    </p>
+                    {scanReview.pageDetected ? (
+                      <p className="mt-2 text-[2rem] font-black leading-none text-slate-950 sm:text-4xl">
+                        {scanReview.pageCount}
+                      </p>
+                    ) : (
+                      <input
+                        type="number"
+                        min={1}
+                        step={1}
+                        value={scanReview.pageCount}
+                        onChange={(event) =>
+                          setScanReview((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  pageCount: Math.max(1, Number(event.target.value) || 1),
+                                }
+                              : prev,
+                          )
+                        }
+                        className="mt-3 w-full max-w-[13rem] rounded-2xl border border-indigo-200 bg-white px-4 py-3 text-3xl font-black leading-none text-slate-950 outline-none focus:ring-2 focus:ring-indigo-500 sm:text-4xl"
+                      />
+                    )}
                     <p className="mt-1 text-xs text-slate-500">
-                      {scanReview.pageCount === 1 ? 'Page' : 'Pages'} found for{' '}
-                      {scanReview.fileNames.length === 1 ? 'this file.' : 'these files.'}
+                      {scanReview.pageDetected
+                        ? `${scanReview.pageCount === 1 ? 'Page' : 'Pages'} found for ${scanReview.fileNames.length === 1 ? 'this file.' : 'these files.'}`
+                        : 'Estimated from the uploaded file. Adjust this count before continuing if the document should print more or fewer pages.'}
                     </p>
                   </div>
                 </div>

@@ -386,21 +386,45 @@ def scan_doc(file_name: str, data: bytes) -> dict:
 
 
 def scan_docx(file_name: str, data: bytes) -> dict:
-    if fitz is None:
-        return create_manual_review_result(
-            file_name,
-            build_word_scan_error_message(file_name, FITZ_IMPORT_ERROR),
+    print(
+        f"[scan_upload] DOCX scan start file={file_name!r} size={len(data)} aw={aw is not None} fitz={fitz is not None}"
+    )
+    renderer_error: str | None = None
+
+    if fitz is not None:
+        try:
+            result = scan_word_document(file_name, data)
+            payload = build_result_payload(file_name, result)
+            print(
+                f"[scan_upload] DOCX rendered successfully file={file_name!r} pages={payload.get('pageCount')}"
+            )
+            return payload
+        except Exception as exc:
+            renderer_error = build_word_scan_error_message(file_name, exc)
+            print(f"[scan_upload] DOCX renderer failed file={file_name!r} error={exc!r}")
+    else:
+        renderer_error = build_word_scan_error_message(file_name, FITZ_IMPORT_ERROR)
+        print(
+            f"[scan_upload] DOCX renderer unavailable file={file_name!r} fitz_error={FITZ_IMPORT_ERROR!r}"
         )
 
     try:
-        result = scan_word_document(file_name, data)
+        heuristic_result = scan_docx_heuristic(file_name, data)
+        warnings = list(heuristic_result.get("warnings", []))
+        if renderer_error:
+            warnings.append(renderer_error)
+        if warnings:
+            heuristic_result["warnings"] = warnings
+        print(
+            f"[scan_upload] DOCX heuristic fallback used file={file_name!r} pages={heuristic_result.get('pageCount')}"
+        )
+        return heuristic_result
     except Exception as exc:
+        print(f"[scan_upload] DOCX heuristic failed file={file_name!r} error={exc!r}")
         return create_manual_review_result(
             file_name,
-            build_word_scan_error_message(file_name, exc),
+            build_word_scan_error_message(file_name, exc if renderer_error is None else f"{renderer_error} Heuristic fallback failed: {exc}"),
         )
-
-    return build_result_payload(file_name, result)
 
 
 def scan_word_document(file_name: str, data: bytes) -> DocumentResult:
