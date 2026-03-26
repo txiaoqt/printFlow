@@ -22,16 +22,16 @@ from urllib.request import Request, urlopen
 try:
     import fitz
     FITZ_IMPORT_ERROR = None
-except ImportError as exc:
+except Exception as exc:
     fitz = None
-    FITZ_IMPORT_ERROR = str(exc)
+    FITZ_IMPORT_ERROR = f"{type(exc).__name__}: {exc}"
 
 try:
     import aspose.words as aw
     ASPOSE_IMPORT_ERROR = None
-except ImportError as exc:
+except Exception as exc:
     aw = None
-    ASPOSE_IMPORT_ERROR = str(exc)
+    ASPOSE_IMPORT_ERROR = f"{type(exc).__name__}: {exc}"
 
 
 COMMON_IMAGE_EXTENSIONS = {"avif", "bmp", "gif", "jpeg", "jpg", "png", "svg", "webp"}

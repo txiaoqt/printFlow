@@ -127,17 +127,20 @@ export async function scanStoredSubmissionFiles(
     });
 
     if (!response.ok) {
-      const payload = await response.json().catch(() => null);
-      const message =
-        payload && typeof payload === 'object' && typeof (payload as { error?: unknown }).error === 'string'
-          ? (payload as { error: string }).error
-          : 'The storage-based scan request failed.';
+      const message = await readScanErrorMessage(
+        response,
+        'The storage-based scan request failed.',
+      );
       throw new Error(message);
     }
 
     const contentType = response.headers.get('content-type') ?? '';
     if (!contentType.includes('application/json')) {
-      throw new Error('The storage-based scan returned an unexpected response.');
+      const message = await readScanErrorMessage(
+        response,
+        'The storage-based scan returned an unexpected response.',
+      );
+      throw new Error(message);
     }
 
     const payload = await response.json();
@@ -154,6 +157,38 @@ export async function scanStoredSubmissionFiles(
 
     throw new Error('The storage-based scan could not be completed.');
   }
+}
+
+async function readScanErrorMessage(response: Response, fallbackMessage: string) {
+  const bodyText = await response.text().catch(() => '');
+  if (!bodyText) {
+    return fallbackMessage;
+  }
+
+  try {
+    const payload = JSON.parse(bodyText);
+    if (
+      payload &&
+      typeof payload === 'object' &&
+      typeof (payload as { error?: unknown }).error === 'string'
+    ) {
+      return (payload as { error: string }).error;
+    }
+  } catch {
+    // Fall through to plain-text handling below.
+  }
+
+  const compactText = bodyText.replace(/\s+/g, ' ').trim();
+  if (!compactText) {
+    return fallbackMessage;
+  }
+
+  const isHtml = compactText.startsWith('<!doctype html') || compactText.startsWith('<html');
+  if (isHtml) {
+    return `${fallbackMessage} The deployment returned an HTML error page before the scanner could respond. Check the Vercel function logs for /api/scan_upload.`;
+  }
+
+  return compactText.length > 280 ? `${compactText.slice(0, 277)}...` : compactText;
 }
 
 function getFileScanCacheKey(file: File) {
