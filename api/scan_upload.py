@@ -119,9 +119,11 @@ class handler(BaseHTTPRequestHandler):
         try:
             files = parse_request_files(self)
         except ValueError as error:
+            print(f"[scan_upload] request parse value error error={error!r}")
             self.respond(400, {"error": str(error)})
             return
         except RuntimeError as error:
+            print(f"[scan_upload] request parse runtime error error={error!r}")
             self.respond(500, {"error": str(error)})
             return
 
@@ -210,6 +212,7 @@ def parse_json_storage_files(request: BaseHTTPRequestHandler) -> list[tuple[str,
     raw_files = payload.get("storedFiles", [])
     if not isinstance(raw_files, list):
         raise ValueError("Expected 'storedFiles' to be an array.")
+    print(f"[scan_upload] storage scan request files={len(raw_files)}")
 
     files: list[tuple[str, bytes]] = []
     for entry in raw_files:
@@ -230,6 +233,10 @@ def parse_json_storage_files(request: BaseHTTPRequestHandler) -> list[tuple[str,
 def download_supabase_storage_file(bucket: str, path: str) -> bytes:
     supabase_url = (os.getenv("SUPABASE_URL") or os.getenv("VITE_SUPABASE_URL") or "").strip().rstrip("/")
     service_role_key = (os.getenv("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
+    print(
+        "[scan_upload] storage download start "
+        f"bucket={bucket!r} path={path!r} has_url={bool(supabase_url)} has_service_role={bool(service_role_key)}"
+    )
     if not supabase_url or not service_role_key:
         raise RuntimeError(
             "Storage-based scanning requires SUPABASE_URL (or VITE_SUPABASE_URL) and "
@@ -247,13 +254,34 @@ def download_supabase_storage_file(bucket: str, path: str) -> bytes:
 
     try:
         with urlopen(request, timeout=30) as response:
-            return response.read()
+            payload = response.read()
+            print(
+                "[scan_upload] storage download success "
+                f"bucket={bucket!r} path={path!r} bytes={len(payload)}"
+            )
+            return payload
     except HTTPError as exc:
+        print(
+            "[scan_upload] storage download http error "
+            f"bucket={bucket!r} path={path!r} status={exc.code} error={exc!r}"
+        )
         raise RuntimeError(
             f"Unable to download {Path(path).name} from storage for scanning ({exc.code})."
         ) from exc
     except URLError as exc:
+        print(
+            "[scan_upload] storage download url error "
+            f"bucket={bucket!r} path={path!r} error={exc!r}"
+        )
         raise RuntimeError(f"Unable to reach Supabase storage for scanning: {exc.reason}") from exc
+    except Exception as exc:
+        print(
+            "[scan_upload] storage download unexpected error "
+            f"bucket={bucket!r} path={path!r} error={exc!r}"
+        )
+        raise RuntimeError(
+            f"Unexpected storage download failure for {Path(path).name}: {exc}"
+        ) from exc
 
 
 def build_submission_result(file_results: list[dict]) -> dict:
