@@ -1122,7 +1122,7 @@ export const CreateOrder = () => {
 
           <div className="space-y-3">
             <label className="text-sm font-bold text-slate-700">Color Mode</label>
-            <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
+            <div className="grid grid-cols-2 gap-2">
               {catalog.colorModes.map((mode) => (
                 <button
                   key={mode.code}
@@ -1149,7 +1149,7 @@ export const CreateOrder = () => {
 
           <div className="space-y-3">
             <label className="text-sm font-bold text-slate-700">Print Side</label>
-            <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
+            <div className="grid grid-cols-2 gap-2">
               {catalog.printSides.map((side) => (
                 <button
                   key={side.code}
@@ -1199,7 +1199,7 @@ export const CreateOrder = () => {
 
           <div className="space-y-3">
             <label className="text-sm font-bold text-slate-700">Orientation</label>
-            <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
+            <div className="grid grid-cols-2 gap-2">
               {catalog.orientations.map((orientation) => (
                 <button
                   key={orientation.code}
@@ -1225,7 +1225,7 @@ export const CreateOrder = () => {
 
           <div className="md:col-span-2 space-y-3">
             <label className="text-sm font-bold text-slate-700">Finishing Options</label>
-            <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:grid-cols-4">
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
               {catalog.finishingOptions.map((option) => (
                 <button
                   key={option.code}
@@ -1288,7 +1288,7 @@ export const CreateOrder = () => {
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">
+        <div className="grid grid-cols-2 gap-4">
           {catalog.paymentMethods.map((method) => (
             <button
               key={method.code}

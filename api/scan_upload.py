@@ -373,7 +373,8 @@ def convert_word_to_pdf_with_word_automation(source_path: Path, temp_base: Path)
             "Accurate Word scanning needs a document rendering engine. "
             "This scanner first tries Aspose.Words if it is installed, then falls back to "
             "Microsoft Word automation. The Microsoft Word path was not available here.\n"
-            "If you are using Python 3.14, note that current Aspose.Words builds may not install yet.\n"
+            "On Linux or serverless deployments, install Aspose.Words so Word files can be "
+            "rendered without Microsoft Word.\n"
             f"{stderr}"
         )
 

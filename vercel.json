@@ -1,5 +1,10 @@
 {
   "$schema": "https://openapi.vercel.sh/vercel.json",
+  "functions": {
+    "api/**/*.py": {
+      "excludeFiles": "{dist/**,src/**,public/**,supabase/**,.git/**,**/__pycache__/**,**/*.pyc,README.md,NAMED_Q&A.md,metadata.json,package.json,package-lock.json,tsconfig.json,vite.config.ts}"
+    }
+  },
   "rewrites": [
     {
       "source": "/((?!api/|.*\\.).*)",
