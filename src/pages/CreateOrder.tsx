@@ -291,6 +291,8 @@ export const CreateOrder = () => {
   );
   const isUploadSubmission =
     submission.type === SubmissionType.FILE || submission.type === SubmissionType.IMAGE;
+  const hasWordUploads = isUploadSubmission && submission.fileNames.some((fileName) => isWordDocumentName(fileName));
+  const hasManualUploadReview = isUploadSubmission && Boolean(scanError);
   const detectedColorModeCode = scanResult?.colorModeCode ?? 'unknown';
   const hasDetectedColorMode =
     scanResult?.colorStatus === 'ready' && detectedColorModeCode !== 'unknown';
@@ -303,7 +305,9 @@ export const CreateOrder = () => {
       : isUploadingFiles
         ? 'Uploading your files to storage now. You can scan them after the upload finishes.'
       : scanError
-        ? 'The storage-based scan could not finish for this upload. Please review the page count before continuing.'
+        ? hasWordUploads
+          ? 'This deployment could not complete the DOC or DOCX scan automatically. Enter the correct page count manually, or upload a PDF for exact automatic detection.'
+          : 'The storage-based scan could not finish for this upload. Please review the page count before continuing.'
         : hasDetectedPageCount
           ? `Auto-detected ${detectedPageCount} page${detectedPageCount > 1 ? 's' : ''} from your upload. You can still adjust it if needed.`
           : scanRequired
@@ -318,7 +322,9 @@ export const CreateOrder = () => {
       : isUploadingFiles
         ? 'Uploading your files to storage first before color analysis starts.'
       : scanError
-        ? 'Choose the correct color mode manually because the storage-based scan did not finish.'
+        ? hasWordUploads
+          ? 'Choose the correct color mode manually for this Word upload, or upload a PDF if you want automatic detection.'
+          : 'Choose the correct color mode manually because the storage-based scan did not finish.'
         : hasDetectedColorMode
           ? `Auto-detected ${getDetectedColorLabel(detectedColorModeCode)}. You can still switch this manually.`
           : scanRequired
@@ -573,6 +579,11 @@ export const CreateOrder = () => {
     if (step === 1) {
       if (isUploadSubmission) {
         if (isUploadingFiles) {
+          return;
+        }
+
+        if (scanError) {
+          setStep(2);
           return;
         }
 
@@ -851,6 +862,8 @@ export const CreateOrder = () => {
                                   ? 'Uploading to storage...'
                                   : isScanningFiles
                                     ? 'Scanning file details...'
+                                    : scanError && !fileScan
+                                      ? 'Manual page count needed'
                                     : scanRequired && !fileScan
                                       ? 'Uploaded to storage'
                                       : fileScan?.pageCountStatus === 'ready' &&
@@ -860,6 +873,8 @@ export const CreateOrder = () => {
                                 {' | '}
                                 {isUploadingFiles
                                   ? 'Securing file...'
+                                  : scanError && !fileScan
+                                    ? 'Choose color manually'
                                   : fileScan?.pageCountStatus === 'ready' &&
                                       typeof fileScan.pageCount === 'number' &&
                                       scanRequired &&
@@ -971,14 +986,36 @@ export const CreateOrder = () => {
         </div>
 
         {isUploadSubmission ? (
-          <div className="rounded-2xl border border-slate-100 bg-slate-50 px-4 py-4">
-            <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
-              Scan Stage
-            </p>
-            <p className="mt-1 text-sm text-slate-600">{pageScanMessage}</p>
-            <p className="mt-2 text-xs text-slate-500">
-              Your files are uploaded first. The document scan starts only when you click Next.
-            </p>
+          <div className={cn('grid grid-cols-1 gap-4', hasManualUploadReview && 'md:grid-cols-[minmax(0,1fr)_220px]')}>
+            <div className="rounded-2xl border border-slate-100 bg-slate-50 px-4 py-4">
+              <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
+                Scan Stage
+              </p>
+              <p className="mt-1 text-sm text-slate-600">{pageScanMessage}</p>
+              <p className="mt-2 text-xs text-slate-500">
+                {hasManualUploadReview
+                  ? 'You can continue with a manual page count in this deployment, or upload a PDF if you want the automatic scan to stay exact.'
+                  : 'Your files are uploaded first. The document scan starts only when you click Next.'}
+              </p>
+            </div>
+            {hasManualUploadReview ? (
+              <div className="space-y-2">
+                <label className="text-sm font-semibold text-slate-600">Manual Page Count</label>
+                <input
+                  type="number"
+                  min={1}
+                  step={1}
+                  value={submission.pageCount}
+                  onChange={(event) =>
+                    setSubmission((prev) => ({
+                      ...prev,
+                      pageCount: Math.max(1, Number(event.target.value) || 1),
+                    }))
+                  }
+                  className="w-full rounded-xl border border-slate-200 px-4 py-3 outline-none focus:ring-2 focus:ring-indigo-500"
+                />
+              </div>
+            ) : null}
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_220px]">
