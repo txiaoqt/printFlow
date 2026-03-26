@@ -110,6 +110,13 @@ class DocumentResult:
     warnings: list[str]
 
 
+@dataclass
+class ScanInput:
+    file_name: str
+    data: bytes | None = None
+    warning: str | None = None
+
+
 class AccurateWordScanError(RuntimeError):
     """Raised when a Word document cannot be scanned with an exact renderer."""
 
@@ -122,17 +129,13 @@ class handler(BaseHTTPRequestHandler):
             print(f"[scan_upload] request parse value error error={error!r}")
             self.respond(400, {"error": str(error)})
             return
-        except RuntimeError as error:
-            print(f"[scan_upload] request parse runtime error error={error!r}")
-            self.respond(500, {"error": str(error)})
-            return
 
         if not files:
             self.respond(400, {"error": "No files were uploaded for scanning."})
             return
 
         try:
-            file_results = [scan_file(file_name, data) for file_name, data in files]
+            file_results = [scan_scan_input(file) for file in files]
         except AccurateWordScanError as error:
             self.respond(500, {"error": str(error)})
             return
@@ -161,7 +164,7 @@ class handler(BaseHTTPRequestHandler):
         self.wfile.write(body)
 
 
-def parse_request_files(request: BaseHTTPRequestHandler) -> list[tuple[str, bytes]]:
+def parse_request_files(request: BaseHTTPRequestHandler) -> list[ScanInput]:
     content_type = request.headers.get("content-type", "")
     if "application/json" in content_type:
         return parse_json_storage_files(request)
@@ -169,7 +172,7 @@ def parse_request_files(request: BaseHTTPRequestHandler) -> list[tuple[str, byte
     return parse_multipart_files(request)
 
 
-def parse_multipart_files(request: BaseHTTPRequestHandler) -> list[tuple[str, bytes]]:
+def parse_multipart_files(request: BaseHTTPRequestHandler) -> list[ScanInput]:
     content_type = request.headers.get("content-type", "")
     content_length = int(request.headers.get("content-length", "0"))
     if "multipart/form-data" not in content_type or content_length <= 0:
@@ -183,19 +186,19 @@ def parse_multipart_files(request: BaseHTTPRequestHandler) -> list[tuple[str, by
         f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("utf-8") + body
     )
 
-    files: list[tuple[str, bytes]] = []
+    files: list[ScanInput] = []
     for part in message.iter_parts():
         if part.get_param("name", header="content-disposition") != "files":
             continue
 
         file_name = part.get_filename() or "uploaded-file"
         data = part.get_payload(decode=True) or b""
-        files.append((file_name, data))
+        files.append(ScanInput(file_name=file_name, data=data))
 
     return files
 
 
-def parse_json_storage_files(request: BaseHTTPRequestHandler) -> list[tuple[str, bytes]]:
+def parse_json_storage_files(request: BaseHTTPRequestHandler) -> list[ScanInput]:
     content_length = int(request.headers.get("content-length", "0"))
     if content_length <= 0:
         raise ValueError("JSON body is empty.")
@@ -214,7 +217,7 @@ def parse_json_storage_files(request: BaseHTTPRequestHandler) -> list[tuple[str,
         raise ValueError("Expected 'storedFiles' to be an array.")
     print(f"[scan_upload] storage scan request files={len(raw_files)}")
 
-    files: list[tuple[str, bytes]] = []
+    files: list[ScanInput] = []
     for entry in raw_files:
         if not isinstance(entry, dict):
             continue
@@ -225,9 +228,36 @@ def parse_json_storage_files(request: BaseHTTPRequestHandler) -> list[tuple[str,
         if not isinstance(file_name, str) or not isinstance(bucket, str) or not isinstance(path, str):
             continue
 
-        files.append((file_name, download_supabase_storage_file(bucket, path)))
+        try:
+            files.append(
+                ScanInput(
+                    file_name=file_name,
+                    data=download_supabase_storage_file(bucket, path),
+                )
+            )
+        except RuntimeError as exc:
+            print(
+                "[scan_upload] storage-backed file will use manual review "
+                f"file={file_name!r} error={exc!r}"
+            )
+            files.append(ScanInput(file_name=file_name, warning=str(exc)))
 
     return files
+
+
+def scan_scan_input(file: ScanInput) -> dict:
+    if file.data is None:
+        return create_manual_review_result(
+            file.file_name,
+            file.warning or "The file could not be downloaded from storage for scanning.",
+        )
+
+    result = scan_file(file.file_name, file.data)
+    if file.warning:
+        warnings = list(result.get("warnings", []))
+        warnings.append(file.warning)
+        result["warnings"] = warnings
+    return result
 
 
 def download_supabase_storage_file(bucket: str, path: str) -> bytes:
