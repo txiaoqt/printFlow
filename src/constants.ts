@@ -9,7 +9,7 @@ import {
   UserType,
 } from './types';
 
-export const APP_NAME = 'PrintFlow';
+export const APP_NAME = 'SwiftPress';
 export const ADMIN_USERNAME = 'printflow admin';
 export const DEFAULT_BRANCH_SLUG = 'main';
 

@@ -2,7 +2,7 @@ import React, { useState } from 'react';
 import { motion } from 'motion/react';
 import { ArrowRight, Lock, Mail, Phone, Printer, Shield, User } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ADMIN_USERNAME } from '../constants';
+import { APP_NAME } from '../constants';
 import { useApp } from '../store';
 import { LoginMode } from '../types';
 
@@ -37,19 +37,19 @@ export const Login = () => {
   };
 
   return (
-    <div className="max-w-md mx-auto py-12 sm:py-20">
+    <div className="mx-auto max-w-md py-8 sm:py-20">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-white p-6 sm:p-10 rounded-[2.5rem] border border-slate-100 shadow-2xl shadow-indigo-100 space-y-8"
+        className="space-y-6 rounded-[2rem] border border-slate-100 bg-white p-5 shadow-2xl shadow-indigo-100 sm:space-y-8 sm:rounded-[2.5rem] sm:p-10"
       >
         <div className="text-center space-y-2">
-          <div className="w-16 h-16 bg-indigo-600 rounded-2xl flex items-center justify-center text-white mx-auto shadow-lg shadow-indigo-200 mb-6">
-            <Printer className="w-8 h-8" />
+          <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-200 sm:mb-6 sm:h-16 sm:w-16">
+            <Printer className="h-7 w-7 sm:h-8 sm:w-8" />
           </div>
-          <h2 className="text-3xl font-black text-slate-900">Welcome Back</h2>
-          <p className="text-slate-500 font-medium">
-            Sign in as a customer or admin to continue in PrintFlow.
+          <h2 className="text-2xl font-black text-slate-900 sm:text-3xl">Welcome Back</h2>
+          <p className="text-sm font-medium text-slate-500 sm:text-base">
+            Sign in as a customer or admin to continue in {APP_NAME}.
           </p>
         </div>
 
@@ -84,8 +84,8 @@ export const Login = () => {
                 type={mode === 'admin' ? 'text' : 'email'}
                 value={identifier}
                 onChange={(event) => setIdentifier(event.target.value)}
-                className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
-                placeholder={mode === 'admin' ? 'printflow admin' : 'your@email.com'}
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-3.5 pl-12 pr-4 outline-none transition-all focus:ring-2 focus:ring-indigo-500 sm:py-4"
+                placeholder={mode === 'admin' ? 'admin username' : 'your@email.com'}
                 required
               />
               {mode === 'admin' ? (
@@ -103,7 +103,7 @@ export const Login = () => {
                 type="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                className="w-full pl-12 pr-4 py-4 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+                className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-3.5 pl-12 pr-4 outline-none transition-all focus:ring-2 focus:ring-indigo-500 sm:py-4"
                 placeholder="Enter your password"
                 required
               />
@@ -127,7 +127,7 @@ export const Login = () => {
           <button
             type="submit"
             disabled={isSubmitting || appMode === 'unconfigured'}
-            className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-100 flex items-center justify-center gap-2 group disabled:cursor-not-allowed disabled:opacity-60"
+            className="group flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 py-4 font-bold text-white shadow-lg shadow-indigo-100 transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSubmitting ? 'Signing In...' : `Login as ${mode === 'admin' ? 'Admin' : 'Customer'}`}
             <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
@@ -144,11 +144,6 @@ export const Login = () => {
         </div>
       </motion.div>
 
-      <div className="mt-6 p-4 bg-indigo-50 rounded-2xl text-center">
-        <p className="text-xs text-indigo-700 font-medium">
-          Admin username: <span className="font-bold">{ADMIN_USERNAME}</span>
-        </p>
-      </div>
     </div>
   );
 };
@@ -181,7 +176,7 @@ export const Register = () => {
     }
 
     if (result.needsEmailConfirmation) {
-      setSuccess('Check your email to confirm your account, then log in to PrintFlow.');
+      setSuccess(`Check your email to confirm your account, then log in to ${APP_NAME}.`);
       return;
     }
 
@@ -189,15 +184,17 @@ export const Register = () => {
   };
 
   return (
-    <div className="max-w-md mx-auto py-12">
+    <div className="mx-auto max-w-md py-8 sm:py-12">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="bg-white p-6 sm:p-10 rounded-[2.5rem] border border-slate-100 shadow-2xl shadow-indigo-100 space-y-8"
+        className="space-y-6 rounded-[2rem] border border-slate-100 bg-white p-5 shadow-2xl shadow-indigo-100 sm:space-y-8 sm:rounded-[2.5rem] sm:p-10"
       >
         <div className="text-center space-y-2">
-          <h2 className="text-3xl font-black text-slate-900">Join PrintFlow</h2>
-          <p className="text-slate-500 font-medium">Create an account to track orders easily.</p>
+          <h2 className="text-2xl font-black text-slate-900 sm:text-3xl">Join {APP_NAME}</h2>
+          <p className="text-sm font-medium text-slate-500 sm:text-base">
+            Create an account to track orders easily.
+          </p>
         </div>
 
         <form onSubmit={handleRegister} className="space-y-4">

@@ -30,7 +30,7 @@ export const Dashboard = () => {
       </header>
 
       {/* Stats Cards */}
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-6 lg:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-6 lg:grid-cols-4">
         {[
           { label: 'Total Orders', value: userOrders.length, icon: History, color: 'indigo' },
           { label: 'Active Jobs', value: activeOrders.length, icon: Clock, color: 'amber' },
@@ -57,7 +57,7 @@ export const Dashboard = () => {
 
       {/* Active Orders */}
       <section className="space-y-4 sm:space-y-6">
-        <div className="flex items-center justify-between gap-3">
+        <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
           <h2 className="text-xl font-black text-slate-900 sm:text-2xl">Active Orders</h2>
           <Link to="/track" className="text-indigo-600 font-bold text-sm hover:underline">View All</Link>
         </div>
@@ -70,12 +70,12 @@ export const Dashboard = () => {
               animate={{ opacity: 1, y: 0 }}
               className="group space-y-4 rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-lg transition-all hover:border-indigo-200 sm:space-y-6 sm:rounded-[2rem] sm:p-6"
             >
-              <div className="flex justify-between items-start">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="space-y-1">
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">#{order.referenceNumber}</p>
-                  <h3 className="max-w-full truncate text-sm font-bold text-slate-900 sm:text-base">{order.fileName || 'Untitled Order'}</h3>
+                  <h3 className="max-w-full break-words text-sm font-bold text-slate-900 sm:text-base sm:truncate">{order.fileName || 'Untitled Order'}</h3>
                 </div>
-                <div className="text-right">
+                <div className="text-left sm:text-right">
                   <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Queue</p>
                   <p className="text-lg font-black text-indigo-600 sm:text-xl">#{order.queueNumber}</p>
                 </div>

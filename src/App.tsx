@@ -1,8 +1,10 @@
 import React from 'react';
 import { BrowserRouter as Router, Navigate, Route, Routes } from 'react-router-dom';
 import { Layout } from './components/Layout';
+import { APP_NAME } from './constants';
 import { AppProvider, useApp } from './store';
 import { AdminDashboard } from './pages/AdminDashboard';
+import { About } from './pages/About';
 import { CreateOrder } from './pages/CreateOrder';
 import { Dashboard } from './pages/Dashboard';
 import { GuestEntry } from './pages/GuestEntry';
@@ -20,7 +22,7 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; adminOnly?: boolean 
   if (authLoading) {
     return (
       <div className="py-24 text-center">
-        <p className="text-sm font-semibold text-slate-500">Loading your PrintFlow session...</p>
+        <p className="text-sm font-semibold text-slate-500">Loading your {APP_NAME} session...</p>
       </div>
     );
   }
@@ -41,6 +43,7 @@ const AppRoutes = () => {
     <Layout>
       <Routes>
         <Route path="/" element={<Landing />} />
+        <Route path="/about" element={<About />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/guest" element={<GuestEntry />} />

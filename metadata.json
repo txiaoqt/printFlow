@@ -1,5 +1,5 @@
 {
-  "name": "PrintFlow",
-  "description": "Hybrid cloud-based print ordering and queue management system for online and walk-in customers.",
+  "name": "SwiftPress",
+  "description": "Cloud-based print-to-pickup platform with automated file processing for online and walk-in customers.",
   "requestFramePermissions": []
 }

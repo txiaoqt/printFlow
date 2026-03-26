@@ -1,7 +1,18 @@
 import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
-import { History, LayoutDashboard, LogIn, LogOut, Menu, Printer, Settings, X } from 'lucide-react';
+import {
+  FileText,
+  History,
+  LayoutDashboard,
+  LogIn,
+  LogOut,
+  Menu,
+  Printer,
+  Settings,
+  X,
+} from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { APP_NAME } from '../constants';
 import { useApp } from '../store';
 import { cn } from '../utils';
 
@@ -10,11 +21,43 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
   const location = useLocation();
   const navigate = useNavigate();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
+  const [isLogoutPromptOpen, setIsLogoutPromptOpen] = React.useState(false);
+  const [isSigningOut, setIsSigningOut] = React.useState(false);
   const isAdminPage = location.pathname.startsWith('/admin');
 
+  React.useEffect(() => {
+    setIsMobileMenuOpen(false);
+  }, [location.pathname]);
+
+  React.useEffect(() => {
+    if (!isMobileMenuOpen && !isLogoutPromptOpen) {
+      return;
+    }
+
+    const { body } = document;
+    const previousOverflow = body.style.overflow;
+    body.style.overflow = 'hidden';
+
+    return () => {
+      body.style.overflow = previousOverflow;
+    };
+  }, [isLogoutPromptOpen, isMobileMenuOpen]);
+
+  const handleRequestLogout = () => {
+    setIsMobileMenuOpen(false);
+    setIsLogoutPromptOpen(true);
+  };
+
   const handleLogout = async () => {
-    await signOut();
-    navigate('/');
+    setIsSigningOut(true);
+
+    try {
+      await signOut();
+      setIsLogoutPromptOpen(false);
+      navigate('/');
+    } finally {
+      setIsSigningOut(false);
+    }
   };
 
   const brandPath = isAdmin ? '/admin' : '/';
@@ -22,6 +65,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     ? [{ icon: Settings, name: 'Admin', path: '/admin', show: true }]
     : [
         { icon: Printer, name: 'Home', path: '/', show: true },
+        { icon: FileText, name: 'About', path: '/about', show: true },
         { icon: LayoutDashboard, name: 'Dashboard', path: '/dashboard', show: !!user },
         { icon: History, name: 'Track Order', path: '/track', show: true },
       ];
@@ -30,6 +74,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     ? []
     : [
         { href: '/', label: 'Home' },
+        { href: '/about', label: 'About' },
         { href: '/track', label: 'Track Order' },
         ...(!user ? [{ href: '/guest', label: 'Guest Order' }] : []),
       ];
@@ -44,7 +89,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 <Printer className="h-4 w-4 text-white sm:h-6 sm:w-6" />
               </div>
               <span className="bg-gradient-to-r from-indigo-600 to-sky-700 bg-clip-text text-base font-bold text-transparent sm:text-xl">
-                PrintFlow
+                {APP_NAME}
               </span>
             </Link>
 
@@ -80,7 +125,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                     </span>
                   </div>
                   <button
-                    onClick={handleLogout}
+                    onClick={handleRequestLogout}
                     className="p-2 rounded-lg text-slate-400 hover:text-red-500 hover:bg-red-50 transition-colors"
                     title="Logout"
                   >
@@ -110,53 +155,115 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
 
       <AnimatePresence>
         {isMobileMenuOpen && (
-          <motion.div
-            initial={{ opacity: 0, y: -20 }}
-            animate={{ opacity: 1, y: 0 }}
-            exit={{ opacity: 0, y: -20 }}
-            className="absolute left-0 right-0 top-14 z-40 border-b border-slate-200 bg-white shadow-xl md:hidden sm:top-16"
-          >
-            <div className="px-4 pt-2 pb-6 space-y-1">
-              {navItems
-                .filter((item) => item.show)
-                .map((item) => (
-                  <Link
-                    key={item.path}
-                    to={item.path}
-                    onClick={() => setIsMobileMenuOpen(false)}
-                    className={cn(
-                      'block px-4 py-3 rounded-xl text-base font-medium flex items-center gap-3',
-                      location.pathname.startsWith(item.path) && item.path !== '/'
-                        ? 'bg-indigo-50 text-indigo-700'
-                        : location.pathname === item.path
-                          ? 'bg-indigo-50 text-indigo-700'
-                          : 'text-slate-600 hover:bg-slate-50',
+          <>
+            <motion.button
+              type="button"
+              aria-label="Close mobile menu"
+              initial={{ opacity: 0 }}
+              animate={{ opacity: 1 }}
+              exit={{ opacity: 0 }}
+              onClick={() => setIsMobileMenuOpen(false)}
+              className="fixed inset-x-0 bottom-0 top-14 z-40 bg-slate-950/18 backdrop-blur-[2px] md:hidden sm:top-16"
+            />
+            <motion.div
+              initial={{ opacity: 0, y: -20 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -20 }}
+              className="fixed inset-x-0 top-14 z-50 md:hidden sm:top-16"
+            >
+              <div className="mx-3 mt-3 overflow-hidden rounded-[1.75rem] border border-slate-200 bg-white/96 shadow-2xl shadow-slate-900/10 backdrop-blur">
+                <div className="max-h-[calc(100dvh-5.5rem)] overflow-y-auto px-4 pb-5 pt-3 sm:max-h-[calc(100dvh-6.5rem)]">
+                  <div className="space-y-1.5">
+                    {navItems
+                      .filter((item) => item.show)
+                      .map((item) => (
+                        <Link
+                          key={item.path}
+                          to={item.path}
+                          onClick={() => setIsMobileMenuOpen(false)}
+                          className={cn(
+                            'flex items-center gap-3 rounded-2xl px-4 py-3 text-base font-medium transition-colors',
+                            location.pathname.startsWith(item.path) && item.path !== '/'
+                              ? 'bg-indigo-50 text-indigo-700'
+                              : location.pathname === item.path
+                                ? 'bg-indigo-50 text-indigo-700'
+                                : 'text-slate-600 hover:bg-slate-50',
+                          )}
+                        >
+                          <item.icon className="h-5 w-5" />
+                          {item.name}
+                        </Link>
+                      ))}
+                    {!user && (
+                      <Link
+                        to="/login"
+                        onClick={() => setIsMobileMenuOpen(false)}
+                        className="flex items-center gap-3 rounded-2xl bg-indigo-50 px-4 py-3 text-base font-medium text-indigo-600"
+                      >
+                        <LogIn className="h-5 w-5" />
+                        Login
+                      </Link>
                     )}
-                  >
-                    <item.icon className="w-5 h-5" />
-                    {item.name}
-                  </Link>
-                ))}
-              {!user && (
-                <Link
-                  to="/login"
-                  onClick={() => setIsMobileMenuOpen(false)}
-                  className="block px-4 py-3 rounded-xl text-base font-medium text-indigo-600 bg-indigo-50 flex items-center gap-3"
-                >
-                  <LogIn className="w-5 h-5" />
-                  Login
-                </Link>
-              )}
-              {user && (
+                    {user && (
+                      <button
+                        onClick={handleRequestLogout}
+                        className="flex w-full items-center gap-3 rounded-2xl px-4 py-3 text-left text-base font-medium text-red-600 transition-colors hover:bg-red-50"
+                      >
+                        <LogOut className="h-5 w-5" />
+                        Logout
+                      </button>
+                    )}
+                  </div>
+                </div>
+              </div>
+            </motion.div>
+          </>
+        )}
+      </AnimatePresence>
+
+      <AnimatePresence>
+        {isLogoutPromptOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[70] flex items-center justify-center bg-slate-950/35 p-4 backdrop-blur-sm"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.98, y: 8 }}
+              className="w-full max-w-sm rounded-[1.75rem] border border-white/70 bg-white p-5 shadow-2xl shadow-slate-900/15 sm:p-6"
+            >
+              <p className="text-xs font-black uppercase tracking-[0.24em] text-indigo-500">
+                Confirm Logout
+              </p>
+              <h3 className="mt-2 text-xl font-black text-slate-900">
+                Are you sure you want to log out?
+              </h3>
+              <p className="mt-2 text-sm leading-relaxed text-slate-500">
+                You&apos;ll need to sign in again to access your account dashboard.
+              </p>
+
+              <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-end">
                 <button
-                  onClick={handleLogout}
-                  className="w-full text-left px-4 py-3 rounded-xl text-base font-medium text-red-600 hover:bg-red-50 flex items-center gap-3"
+                  type="button"
+                  onClick={() => setIsLogoutPromptOpen(false)}
+                  disabled={isSigningOut}
+                  className="w-full rounded-2xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
                 >
-                  <LogOut className="w-5 h-5" />
-                  Logout
+                  Cancel
                 </button>
-              )}
-            </div>
+                <button
+                  type="button"
+                  onClick={() => void handleLogout()}
+                  disabled={isSigningOut}
+                  className="w-full rounded-2xl bg-red-500 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-red-100 transition-colors hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+                >
+                  {isSigningOut ? 'Logging out...' : 'Log out'}
+                </button>
+              </div>
+            </motion.div>
           </motion.div>
         )}
       </AnimatePresence>
@@ -181,10 +288,10 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600">
                   <Printer className="text-white w-5 h-5" />
                 </div>
-                <span className="text-lg font-bold text-slate-900">PrintFlow</span>
+                <span className="text-lg font-bold text-slate-900">{APP_NAME}</span>
               </div>
               <p className="max-w-sm text-sm text-slate-500 sm:text-base">
-                Modernizing the print shop experience for both online and walk-in customers.
+                Cloud-based print-to-pickup for online and walk-in customers.
               </p>
             </div>
 
@@ -207,7 +314,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               <h4 className="mb-3 font-semibold text-slate-900 sm:mb-4">Support</h4>
               <ul className="space-y-2 text-slate-500 text-sm">
                 <li>
-                  <a href="mailto:support@printflow.local" className="hover:text-indigo-600">
+                  <a href="mailto:support@swiftpress.local" className="hover:text-indigo-600">
                     Email Support
                   </a>
                 </li>
@@ -217,7 +324,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                   </a>
                 </li>
                 <li>
-                  <a href="mailto:hello@printflow.local" className="hover:text-indigo-600">
+                  <a href="mailto:hello@swiftpress.local" className="hover:text-indigo-600">
                     Contact Us
                   </a>
                 </li>
@@ -226,7 +333,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           </div>
 
           <div className="mt-8 border-t border-slate-100 pt-5 text-center text-xs text-slate-400 sm:mt-10 sm:pt-6 sm:text-sm">
-            (c) 2026 PrintFlow Management System. All rights reserved.
+            (c) 2026 {APP_NAME} Management System. All rights reserved.
           </div>
         </div>
         </footer>

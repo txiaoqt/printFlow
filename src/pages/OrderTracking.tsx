@@ -10,7 +10,7 @@ import {
   User,
 } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
-import { ORDER_STATUS_FLOW } from '../constants';
+import { APP_NAME, ORDER_STATUS_FLOW } from '../constants';
 import { useApp } from '../store';
 import { Order, PaymentStatus } from '../types';
 import { cn, formatCurrency } from '../utils';
@@ -71,7 +71,7 @@ export const OrderTracking = () => {
         <div className="space-y-2 text-center">
           <h2 className="text-2xl font-black text-slate-900 sm:text-3xl">Track Your Order</h2>
           <p className="text-sm font-medium text-slate-500 sm:text-base">
-            Enter your reference number to see the latest order details from PrintFlow.
+            Enter your reference number to see the latest order details from {APP_NAME}.
           </p>
         </div>
 
@@ -107,7 +107,7 @@ export const OrderTracking = () => {
               {guestReferences.map((reference) => (
                 <div
                   key={reference.referenceNumber}
-                  className="flex items-center justify-between gap-3 rounded-2xl border border-slate-100 bg-slate-50 px-4 py-4"
+                  className="flex flex-col gap-3 rounded-2xl border border-slate-100 bg-slate-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <button
                     onClick={() => {
@@ -126,7 +126,7 @@ export const OrderTracking = () => {
                   </button>
                   <button
                     onClick={() => removeGuestReference(reference.referenceNumber)}
-                    className="rounded-xl p-2 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-500"
+                    className="self-end rounded-xl p-2 text-slate-400 transition-colors hover:bg-red-50 hover:text-red-500 sm:self-auto"
                     title="Remove saved reference"
                   >
                     <Trash2 className="h-4 w-4" />
@@ -290,7 +290,7 @@ export const OrderTracking = () => {
                     </div>
                     <div>
                       <p className="text-xs font-bold text-slate-400">Print Settings</p>
-                      <p className="text-sm font-bold text-slate-700">
+                      <p className="break-words text-sm font-bold text-slate-700">
                         {foundOrder.settings.paperSize} | {foundOrder.settings.colorMode}
                       </p>
                     </div>

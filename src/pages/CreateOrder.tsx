@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   CheckCircle,
@@ -18,7 +18,19 @@ import {
   Wallet,
 } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { calculateEstimate, getDefaultPaymentMethod, getDefaultPrintSettings } from '../constants';
+import {
+  APP_NAME,
+  calculateEstimate,
+  getDefaultPaymentMethod,
+  getDefaultPrintSettings,
+} from '../constants';
+import {
+  type DetectedColorModeCode,
+  type FileScanResult,
+  getCachedSubmissionScanResult,
+  scanSubmissionFiles,
+  type SubmissionScanResult,
+} from '../lib/fileAnalysis';
 import { useApp } from '../store';
 import { CatalogOption, PaymentStatus, SubmissionType, UserType } from '../types';
 import { cn, formatCurrency } from '../utils';
@@ -39,6 +51,204 @@ function summarizeSubmissionFiles(fileNames: string[]) {
   }
 
   return `${fileNames[0]} + ${fileNames.length - 1} more file${fileNames.length > 2 ? 's' : ''}`;
+}
+
+function summarizeLimitedFiles(fileNames: string[], limit = 2) {
+  if (fileNames.length === 0) {
+    return '';
+  }
+
+  if (fileNames.length <= limit) {
+    return fileNames.join(', ');
+  }
+
+  return `${fileNames.slice(0, limit).join(', ')} + ${fileNames.length - limit} more`;
+}
+
+function getDetectedColorLabel(colorModeCode: DetectedColorModeCode) {
+  if (colorModeCode === 'colored') {
+    return 'Colored';
+  }
+
+  if (colorModeCode === 'bw') {
+    return 'Black and White';
+  }
+
+  return 'Needs review';
+}
+
+type ScanReviewState = {
+  colorDetected: boolean;
+  colorModeCode: string;
+  fileNames: string[];
+  manualColorFiles: string[];
+  manualPageFiles: string[];
+  pageCount: number;
+  pageDetected: boolean;
+};
+
+function buildScopedSubmissionScanResult(fileResults: FileScanResult[]): SubmissionScanResult {
+  const manualPageFiles = fileResults
+    .filter((result) => result.pageCountStatus !== 'ready' || typeof result.pageCount !== 'number')
+    .map((result) => result.fileName);
+  const manualColorFiles = fileResults
+    .filter((result) => result.colorStatus !== 'ready')
+    .map((result) => result.fileName);
+  const hasConfirmedColor = fileResults.some(
+    (result) => result.colorStatus === 'ready' && result.colorModeCode === 'colored',
+  );
+  const hasKnownColorForAllFiles =
+    fileResults.length > 0 &&
+    fileResults.every(
+      (result) => result.colorStatus === 'ready' && result.colorModeCode !== 'unknown',
+    );
+  const pageCount =
+    manualPageFiles.length === 0
+      ? fileResults.reduce((total, result) => total + (result.pageCount ?? 0), 0)
+      : undefined;
+
+  return {
+    colorModeCode: hasConfirmedColor ? 'colored' : hasKnownColorForAllFiles ? 'bw' : 'unknown',
+    colorStatus:
+      fileResults.length === 0
+        ? 'unavailable'
+        : manualColorFiles.length > 0
+          ? 'needs_review'
+          : 'ready',
+    fileResults,
+    manualColorFiles,
+    manualPageFiles,
+    pageCount,
+    pageCountStatus:
+      fileResults.length === 0
+        ? 'unavailable'
+        : manualPageFiles.length > 0
+          ? 'needs_review'
+          : 'ready',
+  };
+}
+
+function resolvePageCountFromScanResult(
+  result: SubmissionScanResult | null,
+  fallbackPageCount: number,
+) {
+  if (result?.pageCountStatus === 'ready' && typeof result.pageCount === 'number') {
+    return Math.max(1, result.pageCount);
+  }
+
+  const estimatedPageCount =
+    result?.fileResults.reduce(
+      (total, fileResult) =>
+        total + (typeof fileResult.pageCount === 'number' ? fileResult.pageCount : 0),
+      0,
+    ) ?? 0;
+
+  if (estimatedPageCount > 0) {
+    return Math.max(1, estimatedPageCount);
+  }
+
+  return Math.max(1, fallbackPageCount);
+}
+
+function buildScanReviewScope(args: {
+  files: File[];
+  fileNames: string[];
+  reviewFileKeys: string[];
+  result: SubmissionScanResult | null;
+}) {
+  const reviewKeySet = new Set(args.reviewFileKeys);
+  const scopedEntries = args.files
+    .map((file, index) => ({
+      file,
+      fileName: args.fileNames[index] ?? file.name,
+      index,
+      key: buildFileKey(file),
+    }))
+    .filter((entry) => reviewKeySet.size === 0 || reviewKeySet.has(entry.key));
+  const activeEntries = scopedEntries.length > 0
+    ? scopedEntries
+    : args.files.map((file, index) => ({
+        file,
+        fileName: args.fileNames[index] ?? file.name,
+        index,
+        key: buildFileKey(file),
+      }));
+  const fileNames = activeEntries.map((entry) => entry.fileName);
+
+  if (!args.result) {
+    return { fileNames, result: null as SubmissionScanResult | null };
+  }
+
+  const fileResults = activeEntries
+    .map((entry) => args.result?.fileResults[entry.index])
+    .filter((result): result is FileScanResult => Boolean(result));
+
+  return {
+    fileNames,
+    result:
+      fileResults.length === activeEntries.length
+        ? buildScopedSubmissionScanResult(fileResults)
+        : null,
+  };
+}
+
+function resolveReviewColorModeCode(
+  result: SubmissionScanResult | null,
+  currentColorModeCode: string,
+  colorModes: CatalogOption[],
+) {
+  if (result?.colorStatus === 'ready' && result.colorModeCode && result.colorModeCode !== 'unknown') {
+    const detected = colorModes.find((mode) => mode.code === result.colorModeCode);
+    if (detected) {
+      return detected.code;
+    }
+  }
+
+  if (currentColorModeCode && colorModes.some((mode) => mode.code === currentColorModeCode)) {
+    return currentColorModeCode;
+  }
+
+  return colorModes[0]?.code ?? '';
+}
+
+function buildScanReviewState(args: {
+  colorModes: CatalogOption[];
+  currentColorModeCode: string;
+  fallbackPageCount: number;
+  fileNames: string[];
+  result: SubmissionScanResult | null;
+}): ScanReviewState {
+  const pageDetected =
+    args.result?.pageCountStatus === 'ready' && typeof args.result.pageCount === 'number';
+  const estimatedPageCount = args.result?.fileResults.reduce(
+    (total, result) => total + (typeof result.pageCount === 'number' ? result.pageCount : 0),
+    0,
+  );
+  const pageCount = pageDetected
+    ? args.result?.pageCount ?? args.fallbackPageCount
+    : typeof estimatedPageCount === 'number' && estimatedPageCount > 0
+      ? estimatedPageCount
+      : args.fallbackPageCount;
+  const colorModeCode = resolveReviewColorModeCode(
+    args.result,
+    args.currentColorModeCode,
+    args.colorModes,
+  );
+
+  return {
+    colorDetected: Boolean(
+      args.result?.colorStatus === 'ready' &&
+      args.result?.colorModeCode &&
+        args.result.colorModeCode !== 'unknown' &&
+        colorModeCode,
+    ),
+    colorModeCode,
+    fileNames: args.fileNames,
+    manualColorFiles: args.result?.manualColorFiles ?? args.fileNames,
+    manualPageFiles: args.result?.manualPageFiles ?? args.fileNames,
+    pageCount: Math.max(1, pageCount),
+    pageDetected,
+  };
 }
 
 function readNumericMetadata(metadata: Record<string, unknown> | undefined, key: string) {
@@ -139,6 +349,12 @@ export const CreateOrder = () => {
   const [settings, setSettings] = useState(() => getDefaultPrintSettings(catalog));
   const [paymentMethodCode, setPaymentMethodCode] = useState(defaultPaymentMethod?.code ?? '');
   const [paymentProof, setPaymentProof] = useState<File | null>(null);
+  const [isScanningFiles, setIsScanningFiles] = useState(false);
+  const [scanError, setScanError] = useState('');
+  const [scanResult, setScanResult] = useState<SubmissionScanResult | null>(null);
+  const [scanReviewFileKeys, setScanReviewFileKeys] = useState<string[]>([]);
+  const [scanReview, setScanReview] = useState<ScanReviewState | null>(null);
+  const skipNextFileScanRef = useRef(false);
 
   useEffect(() => {
     if (!settings.paperSizeCode && isCatalogReady) {
@@ -151,6 +367,132 @@ export const CreateOrder = () => {
       setPaymentMethodCode(defaultPaymentMethod.code);
     }
   }, [defaultPaymentMethod, paymentMethodCode]);
+
+  useEffect(() => {
+    if (submission.type !== SubmissionType.FILE && submission.type !== SubmissionType.IMAGE) {
+      setIsScanningFiles(false);
+      setScanError('');
+      setScanResult(null);
+      setScanReviewFileKeys([]);
+      setScanReview(null);
+      return;
+    }
+
+    if (submission.files.length === 0) {
+      setIsScanningFiles(false);
+      setScanError('');
+      setScanResult(null);
+      setScanReviewFileKeys([]);
+      setScanReview(null);
+      return;
+    }
+
+    if (skipNextFileScanRef.current) {
+      skipNextFileScanRef.current = false;
+      setIsScanningFiles(false);
+      return;
+    }
+
+    const cachedResult = getCachedSubmissionScanResult(submission.files);
+    if (cachedResult) {
+      setIsScanningFiles(false);
+      setScanError('');
+      setScanResult(cachedResult);
+      if (typeof cachedResult.pageCount === 'number' && cachedResult.pageCount > 0) {
+        setSubmission((prev) => ({
+          ...prev,
+          pageCount: cachedResult.pageCount ?? prev.pageCount,
+        }));
+      }
+      const reviewScope = buildScanReviewScope({
+        files: submission.files,
+        fileNames: submission.fileNames,
+        reviewFileKeys: scanReviewFileKeys,
+        result: cachedResult,
+      });
+      setScanReview(
+        buildScanReviewState({
+          colorModes: catalog.colorModes,
+          currentColorModeCode: settings.colorModeCode,
+          fallbackPageCount: Math.max(1, reviewScope.fileNames.length),
+          fileNames: reviewScope.fileNames,
+          result: reviewScope.result,
+        }),
+      );
+      return;
+    }
+
+    let isCancelled = false;
+
+    setIsScanningFiles(true);
+    setScanError('');
+
+    void scanSubmissionFiles(submission.files)
+      .then((result) => {
+        if (isCancelled) {
+          return;
+        }
+
+        setScanResult(result);
+        if (typeof result.pageCount === 'number' && result.pageCount > 0) {
+          setSubmission((prev) => ({
+            ...prev,
+            pageCount: result.pageCount ?? prev.pageCount,
+          }));
+        }
+        const reviewScope = buildScanReviewScope({
+          files: submission.files,
+          fileNames: submission.fileNames,
+          reviewFileKeys: scanReviewFileKeys,
+          result,
+        });
+        setScanReview(
+          buildScanReviewState({
+            colorModes: catalog.colorModes,
+            currentColorModeCode: settings.colorModeCode,
+            fallbackPageCount: Math.max(1, reviewScope.fileNames.length),
+            fileNames: reviewScope.fileNames,
+            result: reviewScope.result,
+          }),
+        );
+      })
+      .catch((error) => {
+        if (isCancelled) {
+          return;
+        }
+
+        setScanResult(null);
+        setScanError(
+          error instanceof Error
+            ? error.message
+            : 'We could not scan this file automatically. Please review it manually.',
+        );
+        const reviewScope = buildScanReviewScope({
+          files: submission.files,
+          fileNames: submission.fileNames,
+          reviewFileKeys: scanReviewFileKeys,
+          result: null,
+        });
+        setScanReview(
+          buildScanReviewState({
+            colorModes: catalog.colorModes,
+            currentColorModeCode: settings.colorModeCode,
+            fallbackPageCount: Math.max(1, reviewScope.fileNames.length),
+            fileNames: reviewScope.fileNames,
+            result: reviewScope.result,
+          }),
+        );
+      })
+      .finally(() => {
+        if (!isCancelled) {
+          setIsScanningFiles(false);
+        }
+      });
+
+    return () => {
+      isCancelled = true;
+    };
+  }, [submission.files, submission.type]);
 
   const estimateBreakdown = useMemo(
     () => calculateEstimate(submission.pageCount, settings, catalog),
@@ -168,6 +510,64 @@ export const CreateOrder = () => {
     settings.paperSizeCode,
     settings.paperSize || 'the selected paper size',
   );
+  const isUploadSubmission =
+    submission.type === SubmissionType.FILE || submission.type === SubmissionType.IMAGE;
+  const detectedColorModeCode = scanResult?.colorModeCode ?? 'unknown';
+  const hasDetectedColorMode =
+    scanResult?.colorStatus === 'ready' && detectedColorModeCode !== 'unknown';
+  const detectedPageCount = scanResult?.pageCount;
+  const hasDetectedPageCount =
+    scanResult?.pageCountStatus === 'ready' && typeof detectedPageCount === 'number';
+  const pageScanMessage = isUploadSubmission
+    ? isScanningFiles
+      ? 'Scanning your upload now. Page count will update automatically when the scan finishes.'
+      : scanError
+        ? 'Auto-scan could not finish for this upload. You can still enter the page count manually.'
+        : hasDetectedPageCount
+          ? `Auto-detected ${detectedPageCount} page${detectedPageCount > 1 ? 's' : ''} from your upload. You can still adjust it if needed.`
+          : scanResult?.manualPageFiles.length
+            ? `Manual page review is still needed for ${summarizeLimitedFiles(scanResult.manualPageFiles)}.`
+            : `Upload a supported file and ${APP_NAME} will fill in the page count automatically.`
+    : 'Enter the actual number of pages to print.';
+  const colorScanMessage = isUploadSubmission
+    ? isScanningFiles
+      ? 'Checking your upload to suggest the best color mode.'
+      : scanError
+        ? 'Choose the correct color mode manually because the auto-scan did not finish.'
+        : hasDetectedColorMode
+          ? `Auto-detected ${getDetectedColorLabel(detectedColorModeCode)}. You can still switch this manually.`
+          : scanResult?.manualColorFiles.length
+            ? `Color review is still needed for ${summarizeLimitedFiles(scanResult.manualColorFiles)}.`
+            : 'Choose the correct color mode for this order.'
+    : 'Choose the correct color mode for this order.';
+  const scanReviewEstimate = useMemo(() => {
+    if (!scanReview) {
+      return null;
+    }
+
+    return calculateEstimate(
+      scanReview.pageCount,
+      {
+        colorModeCode: scanReview.colorModeCode || settings.colorModeCode,
+        copies: settings.copies,
+        finishingCode: settings.finishingCode,
+        paperSizeCode: settings.paperSizeCode,
+        printSideCode: settings.printSideCode,
+      },
+      catalog,
+    );
+  }, [
+    catalog,
+    scanReview,
+    settings.colorModeCode,
+    settings.copies,
+    settings.finishingCode,
+    settings.paperSizeCode,
+    settings.printSideCode,
+  ]);
+  const scanReviewColorOption = scanReview
+    ? catalog.colorModes.find((mode) => mode.code === scanReview.colorModeCode) ?? null
+    : null;
 
   const canProceedFromStepOne =
     customerInfo.name.trim() &&
@@ -209,59 +609,96 @@ export const CreateOrder = () => {
       return;
     }
 
+    const seen = new Set(submission.files.map(buildFileKey));
+    const uniqueSelectedFiles: File[] = [];
+
+    for (const file of selectedFiles) {
+      const key = buildFileKey(file);
+      if (seen.has(key)) {
+        continue;
+      }
+
+      seen.add(key);
+      uniqueSelectedFiles.push(file);
+    }
+
+    if (uniqueSelectedFiles.length === 0) {
+      event.target.value = '';
+      return;
+    }
+
+    setScanReviewFileKeys(uniqueSelectedFiles.map(buildFileKey));
     setSubmission((prev) => ({
       ...prev,
-      fileNames: (() => {
-        const nextFileNames = [...prev.fileNames];
-        const seen = new Set(prev.files.map(buildFileKey));
-
-        for (const file of selectedFiles) {
-          const key = buildFileKey(file);
-          if (seen.has(key)) {
-            continue;
-          }
-
-          seen.add(key);
-          nextFileNames.push(file.name);
-        }
-
-        return nextFileNames;
-      })(),
-      files: (() => {
-        const nextFiles = [...prev.files];
-        const seen = new Set(prev.files.map(buildFileKey));
-
-        for (const file of selectedFiles) {
-          const key = buildFileKey(file);
-          if (seen.has(key)) {
-            continue;
-          }
-
-          seen.add(key);
-          nextFiles.push(file);
-        }
-
-        return nextFiles;
-      })(),
+      fileNames: [...prev.fileNames, ...uniqueSelectedFiles.map((file) => file.name)],
+      files: [...prev.files, ...uniqueSelectedFiles],
     }));
 
     event.target.value = '';
   };
 
   const handleRemoveSelectedFile = (indexToRemove: number) => {
+    const nextScanResult = scanResult
+      ? buildScopedSubmissionScanResult(
+          scanResult.fileResults.filter((_, index) => index !== indexToRemove),
+        )
+      : null;
+
+    skipNextFileScanRef.current = true;
+    setIsScanningFiles(false);
+    setScanError('');
+    setScanResult(nextScanResult);
+    setScanReviewFileKeys([]);
+    setScanReview(null);
     setSubmission((prev) => ({
       ...prev,
       fileNames: prev.fileNames.filter((_, index) => index !== indexToRemove),
       files: prev.files.filter((_, index) => index !== indexToRemove),
+      pageCount: resolvePageCountFromScanResult(
+        nextScanResult,
+        prev.files.length - 1 > 0 ? prev.pageCount : 1,
+      ),
     }));
   };
 
   const handleClearSelectedFiles = () => {
+    skipNextFileScanRef.current = false;
+    setIsScanningFiles(false);
+    setScanError('');
+    setScanResult(null);
+    setScanReviewFileKeys([]);
+    setScanReview(null);
     setSubmission((prev) => ({
       ...prev,
       fileNames: [],
       files: [],
+      pageCount: 1,
     }));
+  };
+
+  const handleApplyScanReview = () => {
+    if (!scanReview) {
+      return;
+    }
+
+    const resolvedColorMode =
+      catalog.colorModes.find((mode) => mode.code === scanReview.colorModeCode) ?? null;
+
+    if (resolvedColorMode) {
+      setSettings((prev) => ({
+        ...prev,
+        colorMode: resolvedColorMode.label,
+        colorModeCode: resolvedColorMode.code,
+      }));
+    }
+
+    setScanReviewFileKeys([]);
+    setScanReview(null);
+  };
+
+  const handleDismissScanReview = () => {
+    setScanReviewFileKeys([]);
+    setScanReview(null);
   };
 
   const handleSubmit = async () => {
@@ -398,13 +835,13 @@ export const CreateOrder = () => {
           <Upload className="w-5 h-5 text-indigo-500" />
           Submission Method
         </h3>
-        <div className="grid grid-cols-2 gap-3 md:grid-cols-4 sm:gap-4">
+        <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 md:grid-cols-4">
           {submissionOptions.map((item) => (
             <button
               key={item.type}
               onClick={() => handleSubmissionTypeChange(item.type)}
               className={cn(
-                'flex flex-col items-center gap-2 rounded-2xl border-2 p-3 transition-all sm:p-4',
+                'flex min-h-[5.75rem] flex-col items-center justify-center gap-2 rounded-2xl border-2 p-3 text-center transition-all sm:min-h-0 sm:p-4',
                 submission.type === item.type
                   ? 'border-indigo-600 bg-indigo-50 text-indigo-700 shadow-md'
                   : 'border-slate-100 hover:border-indigo-200 text-slate-500',
@@ -478,30 +915,90 @@ export const CreateOrder = () => {
                   </div>
 
                   <div className="space-y-2">
-                    {submission.fileNames.map((fileName, index) => (
-                      <div
-                        key={`${fileName}-${index}`}
-                        className="flex flex-col gap-3 rounded-xl border border-white bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-                      >
-                        <div className="flex min-w-0 items-center gap-3">
-                          {submission.type === SubmissionType.FILE ? (
-                            <FileText className="h-5 w-5 shrink-0 text-indigo-600" />
-                          ) : (
-                            <ImageIcon className="h-5 w-5 shrink-0 text-indigo-600" />
-                          )}
-                          <p className="truncate text-sm font-semibold text-slate-700">{fileName}</p>
-                        </div>
-                        <button
-                          type="button"
-                          onClick={() => handleRemoveSelectedFile(index)}
-                          className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
-                          title="Remove file"
+                    {submission.fileNames.map((fileName, index) => {
+                      const fileScan = scanResult?.fileResults[index];
+
+                      return (
+                        <div
+                          key={`${fileName}-${index}`}
+                          className="flex flex-col gap-3 rounded-xl border border-white bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
                         >
-                          <Trash2 className="h-4 w-4" />
-                        </button>
-                      </div>
-                    ))}
+                          <div className="flex min-w-0 items-start gap-3">
+                            <div className="pt-0.5">
+                              {submission.type === SubmissionType.FILE ? (
+                                <FileText className="h-5 w-5 shrink-0 text-indigo-600" />
+                              ) : (
+                                <ImageIcon className="h-5 w-5 shrink-0 text-indigo-600" />
+                              )}
+                            </div>
+                            <div className="min-w-0 space-y-1">
+                              <p className="break-words text-sm font-semibold text-slate-700 sm:truncate">{fileName}</p>
+                              <p className="text-xs text-slate-500">
+                                {isScanningFiles
+                                  ? 'Scanning file details...'
+                                  : fileScan?.pageCountStatus === 'ready' &&
+                                      typeof fileScan.pageCount === 'number'
+                                    ? `${fileScan.pageCount} page${fileScan.pageCount > 1 ? 's' : ''}`
+                                    : 'Page count needs manual review'}
+                                {' | '}
+                                {isScanningFiles
+                                  ? 'Checking color...'
+                                  : fileScan?.colorStatus === 'ready' &&
+                                      fileScan?.colorModeCode === 'colored'
+                                    ? 'Colored'
+                                    : fileScan?.colorStatus === 'ready' &&
+                                        fileScan?.colorModeCode === 'bw'
+                                      ? 'Black and White'
+                                      : 'Color needs manual review'}
+                              </p>
+                            </div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => handleRemoveSelectedFile(index)}
+                            className="rounded-lg p-2 text-slate-400 hover:bg-rose-50 hover:text-rose-600"
+                            title="Remove file"
+                          >
+                            <Trash2 className="h-4 w-4" />
+                          </button>
+                        </div>
+                      );
+                    })}
                   </div>
+
+                  {(isScanningFiles || scanError || scanResult) && (
+                    <div
+                      className={cn(
+                        'rounded-xl border px-4 py-3 text-sm',
+                        scanError
+                          ? 'border-rose-100 bg-rose-50 text-rose-700'
+                          : isScanningFiles
+                            ? 'border-indigo-100 bg-indigo-50 text-indigo-700'
+                            : hasDetectedPageCount && hasDetectedColorMode
+                              ? 'border-emerald-100 bg-emerald-50 text-emerald-700'
+                              : 'border-amber-100 bg-amber-50 text-amber-700',
+                      )}
+                    >
+                      <p className="font-semibold">
+                        {isScanningFiles
+                          ? 'Scanning upload details...'
+                          : scanError
+                            ? 'Automatic scan needs manual follow-up.'
+                            : 'Upload scan summary'}
+                      </p>
+                      <p className="mt-1">
+                        {pageScanMessage}
+                        {!isScanningFiles && !scanError && hasDetectedColorMode
+                          ? ` Auto-detected color: ${getDetectedColorLabel(detectedColorModeCode)}.`
+                          : ''}
+                      </p>
+                      {!isScanningFiles && !scanError && scanResult?.manualColorFiles.length ? (
+                        <p className="mt-1">
+                          Color review needed for {summarizeLimitedFiles(scanResult.manualColorFiles)}.
+                        </p>
+                      ) : null}
+                    </div>
+                  )}
                 </div>
               )}
             </div>
@@ -539,8 +1036,7 @@ export const CreateOrder = () => {
               Page Count
             </p>
             <p className="mt-1 text-sm text-slate-600">
-              Enter the actual number of pages to print. PrintFlow now calculates pricing only from
-              the data you provide and the live Supabase settings.
+              {pageScanMessage}
             </p>
           </div>
           <div className="space-y-2">
@@ -550,14 +1046,27 @@ export const CreateOrder = () => {
               min={1}
               step={1}
               value={submission.pageCount}
+              readOnly={isUploadSubmission}
               onChange={(event) =>
-                setSubmission((prev) => ({
-                  ...prev,
-                  pageCount: Math.max(1, Number(event.target.value) || 1),
-                }))
+                !isUploadSubmission
+                  ? setSubmission((prev) => ({
+                      ...prev,
+                      pageCount: Math.max(1, Number(event.target.value) || 1),
+                    }))
+                  : undefined
               }
-              className="w-full px-4 py-3 rounded-xl border border-slate-200 focus:ring-2 focus:ring-indigo-500 outline-none"
+              className={cn(
+                'w-full rounded-xl border px-4 py-3 outline-none',
+                isUploadSubmission
+                  ? 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-700'
+                  : 'border-slate-200 focus:ring-2 focus:ring-indigo-500',
+              )}
             />
+            {isUploadSubmission && (
+              <p className="text-xs text-slate-500">
+                This value is filled automatically from the upload scan.
+              </p>
+            )}
           </div>
         </div>
       </section>
@@ -584,10 +1093,10 @@ export const CreateOrder = () => {
           </div>
         )}
 
-        <div className="grid grid-cols-1 gap-5 md:grid-cols-2 sm:gap-6">
+        <div className="grid grid-cols-1 gap-5 sm:gap-6 md:grid-cols-2">
           <div className="space-y-3">
             <label className="text-sm font-bold text-slate-700">Paper Size</label>
-            <div className="grid grid-cols-3 gap-2">
+            <div className="grid grid-cols-2 gap-2 min-[420px]:grid-cols-3">
               {catalog.paperSizes.map((size) => (
                 <button
                   key={size.code}
@@ -613,7 +1122,7 @@ export const CreateOrder = () => {
 
           <div className="space-y-3">
             <label className="text-sm font-bold text-slate-700">Color Mode</label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
               {catalog.colorModes.map((mode) => (
                 <button
                   key={mode.code}
@@ -635,11 +1144,12 @@ export const CreateOrder = () => {
                 </button>
               ))}
             </div>
+            <p className="text-xs text-slate-500">{colorScanMessage}</p>
           </div>
 
           <div className="space-y-3">
             <label className="text-sm font-bold text-slate-700">Print Side</label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
               {catalog.printSides.map((side) => (
                 <button
                   key={side.code}
@@ -689,7 +1199,7 @@ export const CreateOrder = () => {
 
           <div className="space-y-3">
             <label className="text-sm font-bold text-slate-700">Orientation</label>
-            <div className="grid grid-cols-2 gap-2">
+            <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2">
               {catalog.orientations.map((orientation) => (
                 <button
                   key={orientation.code}
@@ -715,7 +1225,7 @@ export const CreateOrder = () => {
 
           <div className="md:col-span-2 space-y-3">
             <label className="text-sm font-bold text-slate-700">Finishing Options</label>
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
+            <div className="grid grid-cols-1 gap-2 min-[420px]:grid-cols-2 sm:grid-cols-4">
               {catalog.finishingOptions.map((option) => (
                 <button
                   key={option.code}
@@ -778,7 +1288,7 @@ export const CreateOrder = () => {
           </div>
         )}
 
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 gap-4 min-[420px]:grid-cols-2">
           {catalog.paymentMethods.map((method) => (
             <button
               key={method.code}
@@ -841,7 +1351,7 @@ export const CreateOrder = () => {
                   {formatCurrency(estimateBreakdown.total)}
                 </p>
                 <p className="text-xs text-blue-700 font-medium">
-                  Account: {selectedPaymentMethod.accountName || 'PrintFlow Shop'} (
+                  Account: {selectedPaymentMethod.accountName || `${APP_NAME} Shop`} (
                   {selectedPaymentMethod.accountNumber || '0912 345 6789'})
                 </p>
               </div>
@@ -858,7 +1368,7 @@ export const CreateOrder = () => {
                 />
                 <div className="bg-white border-2 border-dashed border-blue-200 rounded-xl p-4 text-center group-hover:border-blue-400 transition-colors">
                   {paymentProof ? (
-                    <p className="text-sm font-bold text-blue-600 truncate">{paymentProof.name}</p>
+                    <p className="break-words text-sm font-bold text-blue-600 sm:truncate">{paymentProof.name}</p>
                   ) : (
                     <p className="text-sm text-blue-400 font-medium">
                       Click to upload screenshot
@@ -881,36 +1391,36 @@ export const CreateOrder = () => {
         </h4>
 
         <div className="space-y-4 mb-8">
-          <div className="flex justify-between text-sm">
+          <div className="flex items-start justify-between gap-3 text-sm">
             <span className="text-slate-500">{settings.colorMode || 'Print Rate'}</span>
-            <span className="font-semibold text-slate-900">
+            <span className="text-right font-semibold text-slate-900">
               {formatCurrency(estimateBreakdown.printRate)} / page
             </span>
           </div>
-          <div className="flex justify-between text-sm">
+          <div className="flex items-start justify-between gap-3 text-sm">
             <span className="text-slate-500">Pages</span>
-            <span className="font-semibold text-slate-900">{estimateBreakdown.pageCount}</span>
+            <span className="text-right font-semibold text-slate-900">{estimateBreakdown.pageCount}</span>
           </div>
-          <div className="flex justify-between text-sm">
+          <div className="flex items-start justify-between gap-3 text-sm">
             <span className="text-slate-500">Copies</span>
-            <span className="font-semibold text-slate-900">x{estimateBreakdown.copies}</span>
+            <span className="text-right font-semibold text-slate-900">x{estimateBreakdown.copies}</span>
           </div>
-          <div className="flex justify-between text-sm">
+          <div className="flex items-start justify-between gap-3 text-sm">
             <span className="text-slate-500">Base Print Cost</span>
-            <span className="font-semibold text-slate-900">
+            <span className="text-right font-semibold text-slate-900">
               {formatCurrency(estimateBreakdown.printCost)}
             </span>
           </div>
           {settings.printSideCode === 'double' && (
-            <div className="flex justify-between text-sm">
+            <div className="flex items-start justify-between gap-3 text-sm">
               <span className="text-slate-500">Double-Sided Pricing</span>
-              <span className="font-semibold text-slate-900">Same per-page rate</span>
+              <span className="text-right font-semibold text-slate-900">Same per-page rate</span>
             </div>
           )}
           {estimateBreakdown.finishingFee > 0 && (
-            <div className="flex justify-between text-sm">
+            <div className="flex items-start justify-between gap-3 text-sm">
               <span className="text-slate-500">{settings.finishing} Fee</span>
-              <span className="font-semibold text-slate-900">
+              <span className="text-right font-semibold text-slate-900">
                 {formatCurrency(estimateBreakdown.finishingFee)}
               </span>
             </div>
@@ -918,9 +1428,9 @@ export const CreateOrder = () => {
         </div>
 
         <div className="pt-4 border-t border-slate-100 space-y-4">
-          <div className="flex justify-between items-center">
+          <div className="flex items-center justify-between gap-3">
             <span className="text-slate-500 font-medium">Estimated Total</span>
-            <span className="text-xl font-black text-indigo-600 sm:text-2xl">
+            <span className="text-right text-xl font-black text-indigo-600 sm:text-2xl">
               {formatCurrency(estimateBreakdown.total)}
             </span>
           </div>
@@ -930,7 +1440,7 @@ export const CreateOrder = () => {
         </div>
       </div>
 
-      <div className="bg-indigo-50 p-4 rounded-2xl flex items-start gap-3">
+      <div className="flex items-start gap-3 rounded-2xl bg-indigo-50 p-4">
         <Info className="w-5 h-5 text-indigo-500 shrink-0 mt-0.5" />
         <p className="text-xs text-indigo-700 leading-relaxed">
           Guest reference numbers are saved automatically on the current device for easier order
@@ -938,6 +1448,345 @@ export const CreateOrder = () => {
         </p>
       </div>
     </div>
+  );
+
+  const scanLoadingStages = ['Upload', 'Pages', 'Color', 'Review'];
+
+  const renderScanOverlay = () => (
+    <AnimatePresence>
+      {isScanningFiles && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="fixed inset-0 z-[70] flex items-start justify-center overflow-y-auto bg-slate-950/35 p-3 backdrop-blur-md sm:items-center sm:p-4"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94, y: 18 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.98, y: 10 }}
+            className="relative my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl overflow-y-auto overscroll-contain rounded-[1.75rem] border border-white/70 bg-white/95 p-4 shadow-2xl shadow-indigo-950/15 max-sm:mt-3 sm:max-h-[min(46rem,calc(100dvh-2rem))] sm:rounded-[2.25rem] sm:p-7"
+          >
+            <div className="pointer-events-none absolute -left-10 top-8 hidden h-28 w-28 rounded-full bg-indigo-200/50 blur-3xl sm:block" />
+            <div className="pointer-events-none absolute -right-8 top-2 hidden h-28 w-28 rounded-full bg-sky-200/45 blur-3xl sm:block" />
+
+            <div className="relative grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.85fr)]">
+              <div className="space-y-4">
+                <div className="flex items-start gap-3 sm:gap-4">
+                  <div className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-[1.25rem] bg-gradient-to-br from-indigo-500 via-indigo-400 to-sky-300 text-white shadow-lg shadow-indigo-200/70 sm:h-20 sm:w-20 sm:rounded-[1.6rem]">
+                    <FileText className="h-7 w-7 sm:h-8 sm:w-8" />
+                    <motion.span
+                      animate={{ y: [-2, -7, -2] }}
+                      transition={{ duration: 1.9, ease: 'easeInOut', repeat: Infinity }}
+                      className="absolute -right-1.5 -top-1.5 flex h-7 w-7 items-center justify-center rounded-full border border-white/80 bg-white text-indigo-600 shadow-md shadow-indigo-200/70 sm:-right-2 sm:-top-2 sm:h-8 sm:w-8"
+                    >
+                      <Upload className="h-4 w-4" />
+                    </motion.span>
+                  </div>
+                  <div className="min-w-0 space-y-2">
+                    <p className="text-xs font-black uppercase tracking-[0.28em] text-indigo-500">
+                      Scan In Progress
+                    </p>
+                    <h3 className="text-xl font-black text-slate-950 sm:text-[2rem]">
+                      Getting your file ready...
+                    </h3>
+                    <p className="max-w-xl text-[13px] leading-relaxed text-slate-600 sm:text-sm">
+                      We&apos;re checking the pages, color, and print rate before showing your
+                      review card.
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-[1.4rem] border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-sky-50 p-3.5 sm:rounded-[2rem] sm:p-5">
+                  <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
+                    <p className="text-sm font-bold text-slate-900">Upload progress</p>
+                    <span className="inline-flex w-fit items-center rounded-full border border-indigo-100 bg-white/90 px-3 py-1 text-xs font-bold text-indigo-600 shadow-sm shadow-indigo-100/80">
+                      {submission.fileNames.length} file{submission.fileNames.length > 1 ? 's' : ''}{' '}
+                      in queue
+                    </span>
+                  </div>
+
+                  <div className="relative mt-4 h-[4.5rem] sm:mt-6 sm:h-20">
+                    <div className="absolute left-0 right-0 top-8 h-3 rounded-full bg-white/95 ring-1 ring-indigo-100 shadow-inner shadow-indigo-100/60 sm:top-9" />
+                    <motion.div
+                      animate={{ width: ['18%', '48%', '36%', '82%'] }}
+                      transition={{ duration: 3.4, ease: 'easeInOut', repeat: Infinity }}
+                      className="absolute left-0 top-8 h-3 rounded-full bg-gradient-to-r from-indigo-500 via-sky-400 to-indigo-300 shadow-md shadow-indigo-200/70 sm:top-9"
+                    />
+                    <motion.div
+                      animate={{ left: ['4%', '44%', '28%', '78%'] }}
+                      transition={{ duration: 3.4, ease: 'easeInOut', repeat: Infinity }}
+                      className="absolute top-1.5 z-10 sm:top-2"
+                    >
+                      <div className="relative flex h-10 w-10 items-center justify-center rounded-[1rem] border border-indigo-100 bg-white shadow-lg shadow-indigo-200/70 sm:h-12 sm:w-12 sm:rounded-[1.2rem]">
+                        <div className="absolute right-0 top-0 h-4 w-4 rounded-bl-xl rounded-tr-[1.2rem] bg-indigo-100" />
+                        <FileText className="h-5 w-5 text-indigo-600" />
+                      </div>
+                    </motion.div>
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+                    {scanLoadingStages.map((stage, index) => (
+                      <motion.div
+                        key={stage}
+                        animate={{ opacity: [0.6, 1, 0.6] }}
+                        transition={{
+                          delay: index * 0.16,
+                          duration: 1.7,
+                          ease: 'easeInOut',
+                          repeat: Infinity,
+                        }}
+                        className="rounded-[1.15rem] border border-white/85 bg-white/90 px-2.5 py-2.5 text-center shadow-sm shadow-indigo-100/60 sm:rounded-2xl sm:px-3 sm:py-3"
+                      >
+                        <div className="mx-auto flex h-7 w-7 items-center justify-center rounded-full bg-indigo-100 text-[11px] font-black text-indigo-600">
+                          {index + 1}
+                        </div>
+                        <p className="mt-2 text-[11px] font-bold text-slate-900 sm:text-sm">
+                          {stage}
+                        </p>
+                      </motion.div>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-[1.4rem] border border-slate-200 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 p-4 text-white shadow-xl shadow-indigo-950/10 sm:rounded-[2rem] sm:p-5">
+                <p className="text-xs font-black uppercase tracking-[0.28em] text-indigo-200">
+                  Preparing
+                </p>
+                <h4 className="mt-2 text-lg font-black sm:text-xl">Your review card is almost ready</h4>
+                <p className="mt-2 text-[13px] leading-relaxed text-slate-300 sm:text-sm">
+                  A quick summary is on the way so you can confirm the result in one tap.
+                </p>
+
+                <div className="mt-4 space-y-2.5 sm:mt-5 sm:space-y-3">
+                  {[
+                    { label: 'Pages', value: 'Counting...' },
+                    { label: 'Color', value: 'Checking...' },
+                    { label: 'Price', value: 'Preparing...' },
+                  ].map((item, index) => (
+                    <motion.div
+                      key={item.label}
+                      animate={{ opacity: [0.62, 1, 0.62] }}
+                      transition={{
+                        delay: index * 0.16,
+                        duration: 1.7,
+                        ease: 'easeInOut',
+                        repeat: Infinity,
+                      }}
+                      className="flex items-center justify-between rounded-[1.15rem] border border-white/10 bg-white/6 px-3 py-2.5 sm:rounded-[1.3rem] sm:px-4 sm:py-3"
+                    >
+                      <span className="text-[13px] font-semibold text-slate-300 sm:text-sm">
+                        {item.label}
+                      </span>
+                      <span className="text-[13px] font-bold text-white sm:text-sm">
+                        {item.value}
+                      </span>
+                    </motion.div>
+                  ))}
+                </div>
+
+                <div className="mt-4 rounded-[1.25rem] border border-white/10 bg-white/6 px-4 py-4 sm:mt-5 sm:rounded-[1.5rem]">
+                  <p className="text-xs font-black uppercase tracking-[0.22em] text-indigo-200">
+                    Current File
+                  </p>
+                  <p className="mt-2 break-words text-[13px] font-semibold leading-relaxed text-white sm:text-sm">
+                    {submission.fileNames[submission.fileNames.length - 1] || 'Your upload'}
+                  </p>
+                </div>
+              </div>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+
+  const renderScanReviewModal = () => (
+    <AnimatePresence>
+      {scanReview && !isScanningFiles && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="fixed inset-0 z-[75] flex items-start justify-center overflow-y-auto bg-slate-950/40 p-3 backdrop-blur-sm sm:items-center sm:p-4"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.94, y: 18 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.98, y: 10 }}
+            className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-[1.6rem] border border-white/70 bg-white p-4 shadow-2xl shadow-slate-950/15 max-sm:mt-3 sm:max-h-[min(50rem,calc(100dvh-2rem))] sm:rounded-[2rem] sm:p-7"
+          >
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
+              <div className="space-y-2">
+                <p className="text-xs font-black uppercase tracking-[0.28em] text-indigo-500">
+                  Scan Ready
+                </p>
+                <h3 className="text-xl font-black text-slate-950 sm:text-2xl">Confirm file details</h3>
+                <p className="max-w-xl text-sm text-slate-600">
+                  We checked your upload. Review the page count and color mode below before using
+                  them in your order.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={handleDismissScanReview}
+                className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 hover:border-slate-300 hover:bg-slate-50 sm:w-auto sm:self-auto"
+              >
+                Keep editing
+              </button>
+            </div>
+
+            <div className="mt-4 rounded-[1.3rem] border border-slate-200 bg-slate-50 p-4 sm:mt-5 sm:rounded-[1.5rem]">
+              <p className="text-sm font-bold text-slate-900">
+                {scanReview.fileNames.length} file{scanReview.fileNames.length > 1 ? 's' : ''}{' '}
+                ready for review
+              </p>
+              <p className="mt-1 break-words text-xs text-slate-500">
+                {summarizeLimitedFiles(scanReview.fileNames, 3)}
+              </p>
+            </div>
+
+            <div className="mt-4 grid gap-3 sm:mt-5 sm:gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.95fr)]">
+              <div className="space-y-4">
+                <div className="rounded-[1.3rem] border border-slate-200 bg-white p-4 sm:rounded-[1.5rem]">
+                  <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                    <div>
+                      <p className="text-sm font-bold text-slate-900">Page count</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {scanReview.pageDetected
+                          ? 'Detected from the scan and applied automatically.'
+                          : 'Estimated automatically from the uploaded file structure.'}
+                      </p>
+                    </div>
+                    {scanReview.pageDetected ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-black uppercase tracking-[0.18em] text-emerald-700">
+                        <CheckCircle className="h-3.5 w-3.5" />
+                        Auto
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-amber-50 px-3 py-1 text-[11px] font-black uppercase tracking-[0.18em] text-amber-700">
+                        Review
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-4 rounded-[1.45rem] border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-sky-50 px-4 py-4 sm:rounded-[1.75rem] sm:px-5">
+                    <p className="text-[11px] font-black uppercase tracking-[0.28em] text-indigo-500">
+                      {scanReview.pageDetected ? 'Auto page count' : 'Page count estimate'}
+                    </p>
+                    <p className="mt-2 text-[2rem] font-black leading-none text-slate-950 sm:text-4xl">
+                      {scanReview.pageCount}
+                    </p>
+                    <p className="mt-1 text-xs text-slate-500">
+                      {scanReview.pageCount === 1 ? 'Page' : 'Pages'} found for{' '}
+                      {scanReview.fileNames.length === 1 ? 'this file.' : 'these files.'}
+                    </p>
+                  </div>
+                </div>
+
+                <div className="rounded-[1.3rem] border border-slate-200 bg-white p-4 sm:rounded-[1.5rem]">
+                  <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
+                    <div>
+                      <p className="text-sm font-bold text-slate-900">Color mode</p>
+                      <p className="mt-1 text-xs text-slate-500">
+                        {scanReview.colorDetected
+                          ? 'Detected from the scan. Switch it if needed.'
+                          : 'Pick the correct print mode for this upload.'}
+                      </p>
+                    </div>
+                    {scanReview.colorDetected ? (
+                      <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-3 py-1 text-[11px] font-black uppercase tracking-[0.18em] text-emerald-700">
+                        <CheckCircle className="h-3.5 w-3.5" />
+                        Auto
+                      </span>
+                    ) : (
+                      <span className="rounded-full bg-amber-50 px-3 py-1 text-[11px] font-black uppercase tracking-[0.18em] text-amber-700">
+                        Review
+                      </span>
+                    )}
+                  </div>
+                  <div className="mt-4 grid grid-cols-1 gap-2 sm:grid-cols-2">
+                    {catalog.colorModes.map((mode) => (
+                      <button
+                        key={`scan-review-${mode.code}`}
+                        type="button"
+                        onClick={() =>
+                          setScanReview((prev) =>
+                            prev
+                              ? {
+                                  ...prev,
+                                  colorDetected: false,
+                                  colorModeCode: mode.code,
+                                }
+                              : prev,
+                          )
+                        }
+                        className={cn(
+                          'rounded-2xl border px-4 py-3 text-left text-sm font-bold transition-all',
+                          scanReview.colorModeCode === mode.code
+                            ? 'border-indigo-600 bg-indigo-600 text-white shadow-lg shadow-indigo-200/70'
+                            : 'border-slate-200 bg-white text-slate-600 hover:border-indigo-200',
+                        )}
+                      >
+                        {mode.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+              </div>
+
+              <div className="rounded-[1.3rem] border border-slate-200 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 p-4 text-white shadow-xl shadow-indigo-950/10 sm:rounded-[1.5rem] sm:p-5">
+                <p className="text-xs font-black uppercase tracking-[0.28em] text-indigo-200">
+                  Price Review
+                </p>
+                <p className="mt-3 text-[2rem] font-black leading-none sm:text-3xl">
+                  {scanReviewEstimate ? formatCurrency(scanReviewEstimate.total) : formatCurrency(0)}
+                </p>
+                <div className="mt-4 space-y-3 text-sm text-slate-100 sm:mt-5">
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-slate-300">Price</span>
+                    <span className="text-right font-bold">
+                      {scanReviewEstimate ? `${formatCurrency(scanReviewEstimate.printRate)} / page` : `${formatCurrency(0)} / page`}
+                    </span>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-slate-300">Pages</span>
+                    <span className="text-right font-bold">{scanReview.pageCount}</span>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-slate-300">Color</span>
+                    <span className="max-w-[10rem] text-right font-bold sm:max-w-none">
+                      {scanReviewColorOption?.label || settings.colorMode || 'Select a mode'}
+                    </span>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-slate-300">Copies</span>
+                    <span className="text-right font-bold">x{settings.copies}</span>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-col gap-3 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={handleDismissScanReview}
+                className="w-full rounded-2xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600 hover:border-slate-300 hover:bg-slate-50 sm:w-auto"
+              >
+                Review later
+              </button>
+              <button
+                type="button"
+                onClick={handleApplyScanReview}
+                className="w-full rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-200/70 hover:bg-indigo-700 sm:w-auto"
+              >
+                Apply to order
+              </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
   );
 
   return (
@@ -976,13 +1825,20 @@ export const CreateOrder = () => {
             <button
               onClick={() => (step < 3 ? setStep(step + 1) : void handleSubmit())}
               disabled={
-                (step === 1 && (!canProceedFromStepOne || !isCatalogReady)) ||
+                (step === 1 &&
+                  (!canProceedFromStepOne || !isCatalogReady || isScanningFiles || Boolean(scanReview))) ||
                 (step === 3 && !selectedPaymentMethod) ||
                 isSubmitting
               }
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-8 py-3 font-bold text-white shadow-lg shadow-indigo-100 transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
             >
-              {step === 3 ? (isSubmitting ? 'Submitting...' : 'Submit Order') : 'Next Step'}
+              {step === 3
+                ? isSubmitting
+                  ? 'Submitting...'
+                  : 'Submit Order'
+                : step === 1 && isScanningFiles
+                  ? 'Scanning...'
+                  : 'Next Step'}
               <ChevronRight className="w-5 h-5" />
             </button>
           </div>
@@ -990,6 +1846,9 @@ export const CreateOrder = () => {
 
         {renderSummary()}
       </div>
+
+      {renderScanOverlay()}
+      {renderScanReviewModal()}
     </div>
   );
 };

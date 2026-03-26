@@ -424,7 +424,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       if (profile && !profile.isActive) {
         await supabase.auth.signOut();
         return {
-          error: 'This customer account is currently inactive. Please contact PrintFlow support.',
+          error: `This customer account is currently inactive. Please contact ${APP_NAME} support.`,
           ok: false,
         };
       }

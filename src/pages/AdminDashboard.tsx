@@ -14,6 +14,7 @@ import {
   SlidersHorizontal,
   Users,
 } from 'lucide-react';
+import { APP_NAME } from '../constants';
 import { useApp } from '../store';
 import {
   getAssetExtension,
@@ -1206,7 +1207,7 @@ export const AdminDashboard = () => {
         <div className="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
           <div className="max-w-3xl space-y-3">
             <p className="text-xs font-bold uppercase tracking-[0.4em] text-indigo-200">
-              PrintFlow Admin
+              {APP_NAME} Admin
             </p>
             <div className="space-y-2">
               <h1 className="text-2xl font-black tracking-tight sm:text-4xl">
@@ -1244,7 +1245,7 @@ export const AdminDashboard = () => {
         </div>
       </section>
 
-      <div className="grid grid-cols-2 gap-3 sm:grid-cols-2 sm:gap-4 2xl:grid-cols-4">
+      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 2xl:grid-cols-4">
         <MiniStat label="Orders" value={String(orders.length)} />
         <MiniStat label="Pending Payments" value={String(pendingPaymentsCount)} />
         <MiniStat label="Customers" value={String(customers.length)} />

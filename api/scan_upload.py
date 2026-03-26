@@ -1,0 +1,691 @@
+from __future__ import annotations
+
+import io
+import json
+import math
+import re
+import shutil
+import subprocess
+import tempfile
+import zipfile
+from dataclasses import dataclass
+from email.parser import BytesParser
+from email.policy import default
+from http.server import BaseHTTPRequestHandler
+from pathlib import Path
+
+try:
+    import fitz
+except ImportError:
+    fitz = None
+
+try:
+    import aspose.words as aw
+except ImportError:
+    aw = None
+
+
+COMMON_IMAGE_EXTENSIONS = {"avif", "bmp", "gif", "jpeg", "jpg", "png", "svg", "webp"}
+PDF_EXTENSIONS = {".pdf"}
+WORD_EXTENSIONS = {".doc", ".docx"}
+SUPPORTED_RENDERED_EXTENSIONS = PDF_EXTENSIONS | WORD_EXTENSIONS
+DEFAULT_DPI = 96
+DEFAULT_CHANNEL_DELTA = 15
+DEFAULT_MIN_COLOR_RATIO = 0.0002
+DEFAULT_MIN_COLOR_PIXELS = 100
+
+WORD_TO_PDF_SCRIPT = r"""
+param(
+    [Parameter(Mandatory = $true)]
+    [string]$InputPath,
+
+    [Parameter(Mandatory = $true)]
+    [string]$OutputPdf
+)
+
+$ErrorActionPreference = 'Stop'
+$wdStatisticPages = 2
+$wdExportFormatPDF = 17
+$word = $null
+$document = $null
+
+try {
+    $word = New-Object -ComObject Word.Application
+    $word.Visible = $false
+    $word.DisplayAlerts = 0
+
+    $document = $word.Documents.Open($InputPath, $false, $true)
+    $document.Repaginate()
+    $pageCount = [int]$document.ComputeStatistics($wdStatisticPages)
+    $document.ExportAsFixedFormat($OutputPdf, $wdExportFormatPDF)
+
+    [pscustomobject]@{
+        page_count = $pageCount
+        pdf_path = $OutputPdf
+    } | ConvertTo-Json -Compress
+}
+finally {
+    if ($document -ne $null) {
+        $document.Close($false) | Out-Null
+        [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($document)
+    }
+
+    if ($word -ne $null) {
+        $word.Quit()
+        [void][System.Runtime.InteropServices.Marshal]::ReleaseComObject($word)
+    }
+
+    [GC]::Collect()
+    [GC]::WaitForPendingFinalizers()
+}
+"""
+
+
+@dataclass
+class PageResult:
+    page_number: int
+    is_colored: bool
+    color_pixel_ratio: float
+
+
+@dataclass
+class DocumentResult:
+    file_path: str
+    file_type: str
+    engine: str
+    page_count: int
+    overall_is_colored: bool
+    colored_pages: int
+    monochrome_pages: int
+    pages: list[PageResult]
+    warnings: list[str]
+
+
+class handler(BaseHTTPRequestHandler):
+    def do_POST(self) -> None:
+        try:
+            files = parse_multipart_files(self)
+        except ValueError as error:
+            self.respond(400, {"error": str(error)})
+            return
+
+        if not files:
+            self.respond(400, {"error": "No files were uploaded for scanning."})
+            return
+
+        file_results = [scan_file(file_name, data) for file_name, data in files]
+        response = build_submission_result(file_results)
+        self.respond(200, response)
+
+    def do_OPTIONS(self) -> None:
+        self.send_response(204)
+        self.send_header("Access-Control-Allow-Methods", "POST, OPTIONS")
+        self.send_header("Access-Control-Allow-Headers", "Content-Type")
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.end_headers()
+
+    def respond(self, status_code: int, payload: dict) -> None:
+        body = json.dumps(payload).encode("utf-8")
+        self.send_response(status_code)
+        self.send_header("Access-Control-Allow-Origin", "*")
+        self.send_header("Cache-Control", "no-store")
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+
+
+def parse_multipart_files(request: BaseHTTPRequestHandler) -> list[tuple[str, bytes]]:
+    content_type = request.headers.get("content-type", "")
+    content_length = int(request.headers.get("content-length", "0"))
+    if "multipart/form-data" not in content_type or content_length <= 0:
+        raise ValueError("Expected a multipart form upload.")
+
+    body = request.rfile.read(content_length)
+    if not body:
+        raise ValueError("Upload body is empty.")
+
+    message = BytesParser(policy=default).parsebytes(
+        f"Content-Type: {content_type}\r\nMIME-Version: 1.0\r\n\r\n".encode("utf-8") + body
+    )
+
+    files: list[tuple[str, bytes]] = []
+    for part in message.iter_parts():
+        if part.get_param("name", header="content-disposition") != "files":
+            continue
+
+        file_name = part.get_filename() or "uploaded-file"
+        data = part.get_payload(decode=True) or b""
+        files.append((file_name, data))
+
+    return files
+
+
+def build_submission_result(file_results: list[dict]) -> dict:
+    manual_page_files = [
+        result["fileName"]
+        for result in file_results
+        if result.get("pageCountStatus") != "ready" or not isinstance(result.get("pageCount"), int)
+    ]
+    manual_color_files = [
+        result["fileName"] for result in file_results if result.get("colorStatus") != "ready"
+    ]
+    has_confirmed_color = any(
+        result.get("colorStatus") == "ready" and result.get("colorModeCode") == "colored"
+        for result in file_results
+    )
+    has_known_color_for_all = bool(file_results) and all(
+        result.get("colorStatus") == "ready" and result.get("colorModeCode") != "unknown"
+        for result in file_results
+    )
+    page_count = (
+        sum(int(result["pageCount"]) for result in file_results) if not manual_page_files else None
+    )
+
+    return {
+        "colorModeCode": "colored" if has_confirmed_color else "bw" if has_known_color_for_all else "unknown",
+        "colorStatus": "unavailable"
+        if not file_results
+        else "needs_review"
+        if manual_color_files
+        else "ready",
+        "fileResults": file_results,
+        "manualColorFiles": manual_color_files,
+        "manualPageFiles": manual_page_files,
+        "pageCount": page_count,
+        "pageCountStatus": "unavailable"
+        if not file_results
+        else "needs_review"
+        if manual_page_files
+        else "ready",
+    }
+
+
+def scan_file(file_name: str, data: bytes) -> dict:
+    extension = get_extension(file_name)
+
+    try:
+        if extension == "pdf":
+            return scan_pdf(file_name, data)
+
+        if extension == "doc":
+            return scan_doc(file_name, data)
+
+        if extension == "docx":
+            return scan_docx(file_name, data)
+
+        if extension == "pptx":
+            return scan_pptx(file_name, data)
+
+        if extension in COMMON_IMAGE_EXTENSIONS:
+            return {
+                "colorModeCode": "unknown",
+                "colorStatus": "needs_review",
+                "fileName": file_name,
+                "pageCount": 1,
+                "pageCountStatus": "ready",
+            }
+    except Exception:
+        return create_manual_review_result(file_name)
+
+    return create_manual_review_result(file_name)
+
+
+def create_manual_review_result(file_name: str) -> dict:
+    return {
+        "colorModeCode": "unknown",
+        "colorStatus": "unavailable",
+        "fileName": file_name,
+        "pageCountStatus": "unavailable",
+    }
+
+
+def scan_pdf(file_name: str, data: bytes) -> dict:
+    if fitz is not None:
+        try:
+            result = analyze_pdf_bytes(
+                data,
+                original_name=file_name,
+                file_type="pdf",
+                expected_page_count=None,
+            )
+            return build_result_payload(file_name, result)
+        except Exception:
+            pass
+
+    source = data.decode("latin1", errors="ignore").replace("\x00", "")
+    page_count = count_pdf_pages(source)
+    color_mode = detect_pdf_color_mode(source)
+
+    return {
+        "colorModeCode": color_mode,
+        "colorStatus": "needs_review" if color_mode == "unknown" else "ready",
+        "fileName": file_name,
+        "pageCount": page_count,
+        "pageCountStatus": "ready" if isinstance(page_count, int) else "needs_review",
+    }
+
+
+def scan_doc(file_name: str, data: bytes) -> dict:
+    if fitz is None:
+        return create_manual_review_result(file_name)
+
+    result = scan_word_document(file_name, data)
+    return build_result_payload(file_name, result)
+
+
+def scan_docx(file_name: str, data: bytes) -> dict:
+    if fitz is not None:
+        try:
+            result = scan_word_document(file_name, data)
+            return build_result_payload(file_name, result)
+        except Exception:
+            pass
+
+    return scan_docx_heuristic(file_name, data)
+
+
+def scan_word_document(file_name: str, data: bytes) -> DocumentResult:
+    suffix = Path(file_name).suffix.lower()
+    if suffix not in WORD_EXTENSIONS:
+        raise ValueError(f"Unsupported Word file type: {suffix}")
+
+    with tempfile.TemporaryDirectory(prefix="page-scan-") as temp_dir_name:
+        temp_dir = Path(temp_dir_name)
+        source_path = temp_dir / ensure_file_name(file_name, suffix)
+        temp_base = temp_dir / "scan"
+        source_path.write_bytes(data)
+        page_count, pdf_path = convert_word_to_pdf(source_path, temp_base)
+        result = analyze_pdf_path(
+            pdf_path,
+            original_name=file_name,
+            file_type="word",
+            expected_page_count=page_count,
+        )
+        result.engine = "aspose.words + pymupdf" if aw is not None else "microsoft-word + pymupdf"
+        return result
+
+
+def build_result_payload(file_name: str, result: DocumentResult) -> dict:
+    return {
+        "colorModeCode": "colored" if result.overall_is_colored else "bw",
+        "colorStatus": "ready",
+        "engine": result.engine,
+        "fileName": file_name,
+        "pageCount": result.page_count,
+        "pageCountStatus": "ready",
+        "warnings": result.warnings,
+    }
+
+
+def ensure_file_name(file_name: str, suffix: str) -> str:
+    candidate = Path(file_name or f"uploaded{suffix}").name or f"uploaded{suffix}"
+    if Path(candidate).suffix.lower() != suffix:
+        candidate = f"{Path(candidate).stem or 'uploaded'}{suffix}"
+    return candidate
+
+
+def find_powershell() -> str:
+    for candidate in ("powershell.exe", "pwsh.exe", "powershell", "pwsh"):
+        executable = shutil.which(candidate)
+        if executable:
+            return executable
+    raise RuntimeError("PowerShell was not found. Word file scanning requires PowerShell on Windows.")
+
+
+def convert_word_to_pdf(source_path: Path, temp_base: Path) -> tuple[int, Path]:
+    if aw is not None:
+        return convert_word_to_pdf_with_aspose(source_path, temp_base)
+    return convert_word_to_pdf_with_word_automation(source_path, temp_base)
+
+
+def convert_word_to_pdf_with_aspose(source_path: Path, temp_base: Path) -> tuple[int, Path]:
+    output_pdf = temp_base.with_suffix(".export.pdf")
+    document = aw.Document(str(source_path))
+    page_count = int(document.page_count)
+    document.save(str(output_pdf), aw.SaveFormat.PDF)
+    return page_count, output_pdf
+
+
+def convert_word_to_pdf_with_word_automation(source_path: Path, temp_base: Path) -> tuple[int, Path]:
+    powershell = find_powershell()
+    script_path = temp_base.with_suffix(".ps1")
+    output_pdf = temp_base.with_suffix(".export.pdf")
+    script_path.write_text(WORD_TO_PDF_SCRIPT, encoding="utf-8")
+
+    command = [
+        powershell,
+        "-NoProfile",
+        "-ExecutionPolicy",
+        "Bypass",
+        "-File",
+        str(script_path),
+        "-InputPath",
+        str(source_path),
+        "-OutputPdf",
+        str(output_pdf),
+    ]
+    result = subprocess.run(command, capture_output=True, text=True)
+
+    if result.returncode != 0:
+        stderr = result.stderr.strip() or "Unknown Word automation error."
+        raise RuntimeError(
+            "Accurate Word scanning needs a document rendering engine. "
+            "This scanner first tries Aspose.Words if it is installed, then falls back to "
+            "Microsoft Word automation. The Microsoft Word path was not available here.\n"
+            "If you are using Python 3.14, note that current Aspose.Words builds may not install yet.\n"
+            f"{stderr}"
+        )
+
+    stdout_lines = [line.strip() for line in result.stdout.splitlines() if line.strip()]
+    if not stdout_lines:
+        raise RuntimeError("Word conversion finished without returning page information.")
+
+    try:
+        payload = json.loads(stdout_lines[-1])
+    except json.JSONDecodeError as exc:
+        raise RuntimeError(f"Failed to parse Word conversion output: {stdout_lines[-1]}") from exc
+
+    page_count = int(payload["page_count"])
+    pdf_path = Path(payload["pdf_path"])
+    if not pdf_path.exists():
+        raise RuntimeError("Word conversion reported success, but the exported PDF was not created.")
+    return page_count, pdf_path
+
+
+def analyze_pdf_path(
+    pdf_path: Path,
+    *,
+    original_name: str,
+    file_type: str,
+    expected_page_count: int | None,
+) -> DocumentResult:
+    with fitz.open(pdf_path) as document:
+        return analyze_pdf_document(
+            document,
+            original_name=original_name,
+            file_type=file_type,
+            expected_page_count=expected_page_count,
+        )
+
+
+def analyze_pdf_bytes(
+    data: bytes,
+    *,
+    original_name: str,
+    file_type: str,
+    expected_page_count: int | None,
+) -> DocumentResult:
+    with fitz.open(stream=data, filetype="pdf") as document:
+        return analyze_pdf_document(
+            document,
+            original_name=original_name,
+            file_type=file_type,
+            expected_page_count=expected_page_count,
+        )
+
+
+def analyze_pdf_document(
+    document: fitz.Document,
+    *,
+    original_name: str,
+    file_type: str,
+    expected_page_count: int | None,
+) -> DocumentResult:
+    warnings: list[str] = []
+    pages: list[PageResult] = []
+    rendered_page_count = document.page_count
+    reported_page_count = expected_page_count or rendered_page_count
+
+    if expected_page_count is not None and expected_page_count != rendered_page_count:
+        warnings.append(
+            "Word reported "
+            f"{expected_page_count} page(s), but the exported PDF contains {rendered_page_count} page(s)."
+        )
+
+    for index in range(rendered_page_count):
+        is_colored, ratio = page_contains_color(
+            document.load_page(index),
+            dpi=DEFAULT_DPI,
+            channel_delta=DEFAULT_CHANNEL_DELTA,
+            min_color_ratio=DEFAULT_MIN_COLOR_RATIO,
+            min_color_pixels=DEFAULT_MIN_COLOR_PIXELS,
+        )
+        pages.append(
+            PageResult(
+                page_number=index + 1,
+                is_colored=is_colored,
+                color_pixel_ratio=round(ratio, 6),
+            )
+        )
+
+    colored_pages = sum(1 for page in pages if page.is_colored)
+    return DocumentResult(
+        file_path=original_name,
+        file_type=file_type,
+        engine="pymupdf",
+        page_count=reported_page_count,
+        overall_is_colored=colored_pages > 0,
+        colored_pages=colored_pages,
+        monochrome_pages=len(pages) - colored_pages,
+        pages=pages,
+        warnings=warnings,
+    )
+
+
+def page_contains_color(
+    page: fitz.Page,
+    *,
+    dpi: int,
+    channel_delta: int,
+    min_color_ratio: float,
+    min_color_pixels: int,
+) -> tuple[bool, float]:
+    pixmap = page.get_pixmap(colorspace=fitz.csRGB, alpha=False, dpi=dpi)
+    samples = memoryview(pixmap.samples)
+    total_pixels = pixmap.width * pixmap.height
+    required_pixels = max(min_color_pixels, int(total_pixels * min_color_ratio))
+    colored_pixels = 0
+
+    for offset in range(0, len(samples), 3):
+        red = samples[offset]
+        green = samples[offset + 1]
+        blue = samples[offset + 2]
+        if max(red, green, blue) - min(red, green, blue) >= channel_delta:
+            colored_pixels += 1
+
+    return colored_pixels >= required_pixels, colored_pixels / total_pixels
+
+
+def scan_docx_heuristic(file_name: str, data: bytes) -> dict:
+    archive = zipfile.ZipFile(io.BytesIO(data))
+    app_xml = read_zip_text(archive, "docProps/app.xml")
+    document_xml = read_zip_text(archive, "word/document.xml")
+    page_count = estimate_docx_page_count(app_xml, document_xml)
+    color_mode = detect_docx_color_mode(archive, document_xml)
+
+    return {
+        "colorModeCode": color_mode,
+        "colorStatus": "needs_review",
+        "fileName": file_name,
+        "pageCount": page_count if isinstance(page_count, int) else None,
+        "pageCountStatus": "needs_review",
+    }
+
+
+def scan_pptx(file_name: str, data: bytes) -> dict:
+    archive = zipfile.ZipFile(io.BytesIO(data))
+    app_xml = read_zip_text(archive, "docProps/app.xml")
+    metadata_slide_count = extract_count(app_xml, r"<Slides>(\d+)</Slides>")
+    fallback_slide_count = count_matching_entries(archive, r"^ppt/slides/slide\d+\.xml$")
+    page_count = metadata_slide_count or fallback_slide_count or None
+
+    return {
+        "colorModeCode": "unknown",
+        "colorStatus": "unavailable",
+        "fileName": file_name,
+        "pageCount": page_count,
+        "pageCountStatus": "ready" if isinstance(page_count, int) else "needs_review",
+    }
+
+
+def read_zip_text(archive: zipfile.ZipFile, path: str) -> str | None:
+    try:
+        with archive.open(path) as file:
+            return file.read().decode("utf-8", errors="ignore")
+    except KeyError:
+        return None
+
+
+def count_matching_entries(archive: zipfile.ZipFile, pattern: str) -> int | None:
+    matcher = re.compile(pattern, re.IGNORECASE)
+    matches = [name for name in archive.namelist() if matcher.match(name)]
+    return len(matches) if matches else None
+
+
+def extract_count(source: str | None, pattern: str) -> int | None:
+    if not source:
+        return None
+
+    match = re.search(pattern, source, re.IGNORECASE)
+    if not match:
+        return None
+
+    value = int(match.group(1))
+    return value if value > 0 else None
+
+
+def derive_docx_page_count(source: str | None) -> int | None:
+    if not source:
+        return None
+
+    rendered_breaks = len(re.findall(r"<w:lastRenderedPageBreak\b", source, re.IGNORECASE))
+    if rendered_breaks > 0:
+        return rendered_breaks + 1
+
+    manual_breaks = len(
+        re.findall(r"<w:br\b[^>]*w:type=\"page\"[^>]*/?>", source, re.IGNORECASE)
+    ) + len(re.findall(r"<w:pageBreakBefore\b", source, re.IGNORECASE))
+
+    return manual_breaks + 1 if manual_breaks > 0 else None
+
+
+def estimate_docx_page_count(app_xml: str | None, document_xml: str | None) -> int:
+    metadata_page_count = extract_count(app_xml, r"<Pages>(\d+)</Pages>")
+    if isinstance(metadata_page_count, int):
+        return metadata_page_count
+
+    derived_page_count = derive_docx_page_count(document_xml)
+    if isinstance(derived_page_count, int):
+        return derived_page_count
+
+    lines = extract_count(app_xml, r"<Lines>(\d+)</Lines>")
+    words = extract_count(app_xml, r"<Words>(\d+)</Words>")
+    paragraphs = extract_count(app_xml, r"<Paragraphs>(\d+)</Paragraphs>")
+    source = document_xml or ""
+    table_count = len(re.findall(r"<w:tbl\b", source, re.IGNORECASE))
+    drawing_count = len(re.findall(r"<(?:w:drawing|w:pict)\b", source, re.IGNORECASE))
+    paragraph_tags = len(re.findall(r"<w:p\b", source, re.IGNORECASE))
+
+    if isinstance(lines, int):
+        return max(1, math.ceil((lines + table_count * 8 + drawing_count * 14) / 44))
+
+    if isinstance(words, int):
+        return max(1, math.ceil((words + table_count * 140 + drawing_count * 220) / 520))
+
+    if isinstance(paragraphs, int):
+        return max(1, math.ceil((paragraphs + table_count * 6 + drawing_count * 10) / 28))
+
+    if paragraph_tags > 0:
+        return max(1, math.ceil((paragraph_tags + table_count * 6 + drawing_count * 10) / 30))
+
+    return 1
+
+
+def detect_docx_color_mode(archive: zipfile.ZipFile, document_xml: str | None) -> str:
+    source = document_xml or ""
+    if not source:
+        return "unknown"
+
+    has_ambiguous_text_color = has_non_black_hex_color(source) or has_docx_named_highlight(source)
+    media_files = [name for name in archive.namelist() if name.lower().startswith("word/media/")]
+
+    if not media_files:
+        return "unknown" if has_ambiguous_text_color or has_unresolved_docx_visuals(source) else "bw"
+
+    return "unknown"
+
+
+def has_non_black_hex_color(source: str) -> bool:
+    matches = re.findall(
+        r"<(?:w:color|w:shd|a:srgbClr)\b[^>]*(?:w:val|w:fill|val)=\"([0-9a-fA-F]{6})\"",
+        source,
+        re.IGNORECASE,
+    )
+    return any(value.upper() not in {"000000", "FFFFFF"} for value in matches)
+
+
+def has_docx_named_highlight(source: str) -> bool:
+    matches = re.findall(r"<w:highlight\b[^>]*w:val=\"([^\"]+)\"", source, re.IGNORECASE)
+    return any(value.lower() not in {"auto", "black", "white"} for value in matches)
+
+
+def has_unresolved_docx_visuals(source: str) -> bool:
+    return bool(re.search(r"<(?:w:drawing|w:pict|v:shape|c:chart)\b", source, re.IGNORECASE))
+
+
+def count_pdf_pages(source: str) -> int | None:
+    page_matches = re.findall(r"/Type\s*/Page\b", source)
+    if page_matches:
+        return len(page_matches)
+
+    tree_counts = [int(value) for value in re.findall(r"/Count\s+(\d+)", source) if int(value) > 0]
+    return max(tree_counts) if tree_counts else None
+
+
+def detect_pdf_color_mode(source: str) -> str:
+    if has_explicit_rgb_color(source) or has_explicit_cmyk_color(source):
+        return "colored"
+
+    has_rgb_space = bool(re.search(r"/DeviceRGB\b|/CalRGB\b|/Lab\b", source))
+    has_cmyk_space = bool(re.search(r"/DeviceCMYK\b", source))
+    has_gray_space = bool(re.search(r"/DeviceGray\b", source))
+
+    if has_cmyk_space or (has_rgb_space and not has_gray_space):
+        return "colored"
+
+    if has_gray_space and not has_rgb_space and not has_cmyk_space:
+        return "bw"
+
+    return "unknown"
+
+
+def has_explicit_rgb_color(source: str) -> bool:
+    for red, green, blue in re.findall(
+        r"(\d*\.?\d+)\s+(\d*\.?\d+)\s+(\d*\.?\d+)\s+rg\b", source, re.IGNORECASE
+    ):
+        if not nearly_equal(float(red), float(green)) or not nearly_equal(float(green), float(blue)):
+            return True
+
+    return False
+
+
+def has_explicit_cmyk_color(source: str) -> bool:
+    for cyan, magenta, yellow, _ in re.findall(
+        r"(\d*\.?\d+)\s+(\d*\.?\d+)\s+(\d*\.?\d+)\s+(\d*\.?\d+)\s+k\b",
+        source,
+        re.IGNORECASE,
+    ):
+        if float(cyan) > 0 or float(magenta) > 0 or float(yellow) > 0:
+            return True
+
+    return False
+
+
+def nearly_equal(left: float, right: float) -> bool:
+    return abs(left - right) <= 0.001
+
+
+def get_extension(file_name: str) -> str:
+    parts = file_name.lower().rsplit(".", 1)
+    return parts[1] if len(parts) == 2 else ""
