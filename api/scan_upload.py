@@ -7,6 +7,7 @@ import os
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import time
 import uuid
@@ -131,12 +132,16 @@ class AccurateWordScanError(RuntimeError):
     """Raised when a Word document cannot be scanned with an exact renderer."""
 
 
+def debug_log(message: str) -> None:
+    print(message, file=sys.stderr)
+
+
 class handler(BaseHTTPRequestHandler):
     def do_POST(self) -> None:
         try:
             files = parse_request_files(self)
         except ValueError as error:
-            print(f"[scan_upload] request parse value error error={error!r}")
+            debug_log(f"[scan_upload] request parse value error error={error!r}")
             self.respond(400, {"error": str(error)})
             return
 
@@ -225,7 +230,7 @@ def parse_json_storage_files(request: BaseHTTPRequestHandler) -> list[ScanInput]
     raw_files = payload.get("storedFiles", [])
     if not isinstance(raw_files, list):
         raise ValueError("Expected 'storedFiles' to be an array.")
-    print(f"[scan_upload] storage scan request files={len(raw_files)}")
+    debug_log(f"[scan_upload] storage scan request files={len(raw_files)}")
 
     files: list[ScanInput] = []
     for entry in raw_files:
@@ -246,7 +251,7 @@ def parse_json_storage_files(request: BaseHTTPRequestHandler) -> list[ScanInput]
                 )
             )
         except RuntimeError as exc:
-            print(
+            debug_log(
                 "[scan_upload] storage-backed file will use manual review "
                 f"file={file_name!r} error={exc!r}"
             )
@@ -273,7 +278,7 @@ def scan_scan_input(file: ScanInput) -> dict:
 def download_supabase_storage_file(bucket: str, path: str) -> bytes:
     supabase_url = (os.getenv("SUPABASE_URL") or os.getenv("VITE_SUPABASE_URL") or "").strip().rstrip("/")
     service_role_key = (os.getenv("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
-    print(
+    debug_log(
         "[scan_upload] storage download start "
         f"bucket={bucket!r} path={path!r} has_url={bool(supabase_url)} has_service_role={bool(service_role_key)}"
     )
@@ -295,13 +300,13 @@ def download_supabase_storage_file(bucket: str, path: str) -> bytes:
     try:
         with urlopen(request, timeout=30) as response:
             payload = response.read()
-            print(
+            debug_log(
                 "[scan_upload] storage download success "
                 f"bucket={bucket!r} path={path!r} bytes={len(payload)}"
             )
             return payload
     except HTTPError as exc:
-        print(
+        debug_log(
             "[scan_upload] storage download http error "
             f"bucket={bucket!r} path={path!r} status={exc.code} error={exc!r}"
         )
@@ -309,13 +314,13 @@ def download_supabase_storage_file(bucket: str, path: str) -> bytes:
             f"Unable to download {Path(path).name} from storage for scanning ({exc.code})."
         ) from exc
     except URLError as exc:
-        print(
+        debug_log(
             "[scan_upload] storage download url error "
             f"bucket={bucket!r} path={path!r} error={exc!r}"
         )
         raise RuntimeError(f"Unable to reach Supabase storage for scanning: {exc.reason}") from exc
     except Exception as exc:
-        print(
+        debug_log(
             "[scan_upload] storage download unexpected error "
             f"bucket={bucket!r} path={path!r} error={exc!r}"
         )
@@ -452,34 +457,39 @@ def scan_doc(file_name: str, data: bytes) -> dict:
 
 
 def scan_docx(file_name: str, data: bytes) -> dict:
-    print(
+    debug_log(
         f"[scan_upload] DOCX scan start file={file_name!r} size={len(data)} aw={aw is not None} fitz={fitz is not None}"
     )
 
     if os.getenv("VERCEL"):
-        try:
-            result = scan_word_document(file_name, data, allow_local_renderer=False)
-            payload = build_result_payload(file_name, result)
-            print(
-                f"[scan_upload] DOCX Adobe conversion used on Vercel file={file_name!r} pages={payload.get('pageCount')}"
-            )
-            return payload
-        except Exception as exc:
-            print(f"[scan_upload] DOCX Adobe/Vercel render failed file={file_name!r} error={exc!r}")
+        if has_adobe_pdf_services_credentials():
+            try:
+                result = scan_word_document(file_name, data, allow_local_renderer=False)
+                payload = build_result_payload(file_name, result)
+                debug_log(
+                    f"[scan_upload] DOCX Adobe conversion used on Vercel file={file_name!r} pages={payload.get('pageCount')}"
+                )
+                return payload
+            except Exception as exc:
+                debug_log(f"[scan_upload] DOCX Adobe/Vercel render failed file={file_name!r} error={exc!r}")
+                return create_manual_review_result(
+                    file_name,
+                    f"Adobe PDF conversion could not finish for this Word file: {exc}",
+                )
 
         try:
             heuristic_result = scan_docx_heuristic(file_name, data)
             warnings = list(heuristic_result.get("warnings", []))
             warnings.append(
-                "DOCX files use structure-based estimation on this deployment when Adobe conversion is unavailable. Upload a PDF for exact automatic page counting."
+                "Adobe PDF Services is not configured, so this DOCX page count is estimated from the file structure. Upload a PDF for exact automatic page counting."
             )
             heuristic_result["warnings"] = warnings
-            print(
+            debug_log(
                 f"[scan_upload] DOCX heuristic used on Vercel file={file_name!r} pages={heuristic_result.get('pageCount')}"
             )
             return heuristic_result
         except Exception as exc:
-            print(f"[scan_upload] DOCX heuristic failed on Vercel file={file_name!r} error={exc!r}")
+            debug_log(f"[scan_upload] DOCX heuristic failed on Vercel file={file_name!r} error={exc!r}")
             return create_manual_review_result(
                 file_name,
                 build_word_scan_error_message(file_name, exc),
@@ -491,16 +501,16 @@ def scan_docx(file_name: str, data: bytes) -> dict:
         try:
             result = scan_word_document(file_name, data)
             payload = build_result_payload(file_name, result)
-            print(
+            debug_log(
                 f"[scan_upload] DOCX rendered successfully file={file_name!r} pages={payload.get('pageCount')}"
             )
             return payload
         except Exception as exc:
             renderer_error = build_word_scan_error_message(file_name, exc)
-            print(f"[scan_upload] DOCX renderer failed file={file_name!r} error={exc!r}")
+            debug_log(f"[scan_upload] DOCX renderer failed file={file_name!r} error={exc!r}")
     else:
         renderer_error = build_word_scan_error_message(file_name, FITZ_IMPORT_ERROR)
-        print(
+        debug_log(
             f"[scan_upload] DOCX renderer unavailable file={file_name!r} fitz_error={FITZ_IMPORT_ERROR!r}"
         )
 
@@ -511,12 +521,12 @@ def scan_docx(file_name: str, data: bytes) -> dict:
             warnings.append(renderer_error)
         if warnings:
             heuristic_result["warnings"] = warnings
-        print(
+        debug_log(
             f"[scan_upload] DOCX heuristic fallback used file={file_name!r} pages={heuristic_result.get('pageCount')}"
         )
         return heuristic_result
     except Exception as exc:
-        print(f"[scan_upload] DOCX heuristic failed file={file_name!r} error={exc!r}")
+        debug_log(f"[scan_upload] DOCX heuristic failed file={file_name!r} error={exc!r}")
         return create_manual_review_result(
             file_name,
             build_word_scan_error_message(file_name, exc if renderer_error is None else f"{renderer_error} Heuristic fallback failed: {exc}"),
@@ -545,7 +555,7 @@ def scan_word_document(
             result.engine = "adobe-pdf-services + pymupdf"
             return result
         except Exception as exc:
-            print(f"[scan_upload] Adobe conversion failed file={file_name!r} error={exc!r}")
+            debug_log(f"[scan_upload] Adobe conversion failed file={file_name!r} error={exc!r}")
             if not allow_local_renderer:
                 raise
 

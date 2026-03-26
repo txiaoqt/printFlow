@@ -2,7 +2,7 @@ import { spawn } from 'node:child_process';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import path from 'path';
-import { defineConfig, type Plugin } from 'vite';
+import { defineConfig, loadEnv, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
 
 type DevScanFile = {
@@ -32,11 +32,15 @@ function writeJsonResponse(response: import('node:http').ServerResponse, statusC
   response.end(body);
 }
 
-function runPythonScan(files: DevScanFile[]): Promise<unknown> {
+function runPythonScan(files: DevScanFile[], envVars: Record<string, string>): Promise<unknown> {
   return new Promise((resolve, reject) => {
     const scriptPath = path.resolve(__dirname, 'api', 'scan_upload_cli.py');
     const child = spawn('python', [scriptPath], {
       cwd: __dirname,
+      env: {
+        ...process.env,
+        ...envVars,
+      },
       stdio: ['pipe', 'pipe', 'pipe'],
     });
     const stdoutChunks: Buffer[] = [];
@@ -72,7 +76,7 @@ function runPythonScan(files: DevScanFile[]): Promise<unknown> {
   });
 }
 
-function pythonScannerDevPlugin(): Plugin {
+function pythonScannerDevPlugin(envVars: Record<string, string>): Plugin {
   return {
     name: 'python-scanner-dev-plugin',
     apply: 'serve',
@@ -94,17 +98,18 @@ function pythonScannerDevPlugin(): Plugin {
 
         try {
           const body = await readRequestBody(request);
+          const forwardedHeaders: [string, string][] = Object.entries(request.headers).flatMap(
+            ([key, value]) => {
+              if (!value) {
+                return [];
+              }
+
+              return [[key, Array.isArray(value) ? value.join(', ') : value]];
+            },
+          );
           const proxiedRequest = new Request('http://127.0.0.1/api/scan_upload', {
             body,
-            headers: new Headers(
-              Object.entries(request.headers).flatMap(([key, value]) => {
-                if (!value) {
-                  return [];
-                }
-
-                return [[key, Array.isArray(value) ? value.join(', ') : value]];
-              }),
-            ),
+            headers: new Headers(forwardedHeaders),
             method: 'POST',
           });
           const formData = await proxiedRequest.formData();
@@ -121,7 +126,7 @@ function pythonScannerDevPlugin(): Plugin {
             });
           }
 
-          const payload = await runPythonScan(files);
+          const payload = await runPythonScan(files, envVars);
           writeJsonResponse(response, 200, payload);
         } catch (error) {
           writeJsonResponse(response, 500, {
@@ -136,9 +141,12 @@ function pythonScannerDevPlugin(): Plugin {
   };
 }
 
-export default defineConfig({
+export default defineConfig(({ mode }) => {
+  const envVars = loadEnv(mode, process.cwd(), '');
+
+  return {
   plugins: [
-    pythonScannerDevPlugin(),
+    pythonScannerDevPlugin(envVars),
     react(),
     tailwindcss(),
     VitePWA({
@@ -187,4 +195,5 @@ export default defineConfig({
     host: '0.0.0.0',
     port: 5173,
   },
+  };
 });
