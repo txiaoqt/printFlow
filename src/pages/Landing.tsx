@@ -74,6 +74,9 @@ const heroHighlights = [
 export const Landing = () => {
   const { user } = useApp();
   const [activeStep, setActiveStep] = React.useState<number | null>(0);
+  const selectedStepIndex = activeStep ?? 0;
+  const currentStep = steps[selectedStepIndex];
+  const nextStep = steps[selectedStepIndex + 1] ?? null;
 
   return (
     <div className="space-y-10 px-1 pb-10 sm:px-0 sm:space-y-20 sm:pb-20">
@@ -244,88 +247,117 @@ export const Landing = () => {
       </section>
 
       <section className="mx-auto max-w-6xl">
-        <div className="mb-8 text-center sm:mb-12">
-          <h2 className="text-[1.6rem] font-black leading-[1.1] text-slate-900 sm:text-3xl">
-            How it Works
-          </h2>
-        </div>
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,0.82fr)_minmax(0,1.18fr)] lg:gap-6">
+          <div className="rounded-[2rem] border border-[var(--site-border)] bg-white p-5 shadow-xl shadow-blue-50 sm:p-6">
+            <div className="space-y-3">
+              <p className="ui-accent-kicker text-xs uppercase text-[var(--site-primary)]">
+                How it Works
+              </p>
+              <h2 className="text-[1.6rem] font-black leading-[1.1] text-slate-900 sm:text-3xl">
+                Four clear steps from upload to pickup
+              </h2>
+              <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
+                SwiftPress keeps the process easy to follow, with each stage showing what happens now
+                and what comes next.
+              </p>
+            </div>
 
-        <div className="rounded-[2rem] border border-[var(--site-border)] bg-white p-4 shadow-xl shadow-blue-50 sm:rounded-[2.5rem] sm:p-6">
-          <div className="grid grid-cols-1 gap-3 min-[430px]:grid-cols-2 lg:grid-cols-4 lg:gap-4">
-            {steps.map((step, idx) => (
-              <button
-                key={step.title}
-                type="button"
-                aria-pressed={activeStep === idx}
-                onClick={() => setActiveStep((current) => (current === idx ? null : idx))}
-                onMouseEnter={() => setActiveStep(idx)}
-                onMouseLeave={() =>
-                  setActiveStep((current) => (current === idx ? null : current))
-                }
-                onFocus={() => setActiveStep(idx)}
-                className={`group relative overflow-hidden rounded-[1.4rem] border px-4 py-4 text-left transition-all duration-300 sm:px-5 sm:py-5 ${
-                  activeStep === idx
-                    ? 'border-[var(--site-primary)] bg-[var(--site-primary)] text-white shadow-lg shadow-blue-100'
-                    : 'border-[var(--site-border)] bg-[var(--site-surface)] text-slate-900 shadow-sm shadow-blue-50 hover:-translate-y-0.5 hover:border-[var(--site-border-strong)] hover:shadow-md'
-                }`}
-              >
-                <div className="absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,#356AF6_0%,#6EA8FF_100%)] opacity-90" />
-                <div className="flex items-start justify-between gap-3">
-                  <div
-                    className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-all duration-300 sm:h-14 sm:w-14 ${
-                      activeStep === idx
-                        ? 'bg-white/18 text-white'
-                        : 'bg-[var(--site-primary-soft)] text-[var(--site-primary)] group-hover:bg-[var(--site-primary-soft)]'
+            <div className="mt-5 space-y-3">
+              {steps.map((step, idx) => {
+                const isActive = selectedStepIndex === idx;
+
+                return (
+                  <button
+                    key={step.title}
+                    type="button"
+                    aria-pressed={isActive}
+                    onClick={() => setActiveStep(idx)}
+                    onMouseEnter={() => setActiveStep(idx)}
+                    onFocus={() => setActiveStep(idx)}
+                    className={`flex w-full items-start gap-3 rounded-[1.35rem] border px-4 py-4 text-left transition-all duration-300 ${
+                      isActive
+                        ? 'border-[var(--site-primary)] bg-[var(--site-primary-soft)] shadow-md shadow-blue-100'
+                        : 'border-[var(--site-border)] bg-white hover:border-[var(--site-border-strong)] hover:bg-[var(--site-surface)]'
                     }`}
                   >
-                    <step.icon className="h-6 w-6 sm:h-7 sm:w-7" />
-                  </div>
-                  <span
-                    className={`ui-accent-kicker inline-flex h-8 min-w-8 items-center justify-center rounded-full px-2 text-[11px] uppercase ${
-                      activeStep === idx ? 'bg-white/14 text-indigo-100' : 'bg-slate-100 text-slate-500'
-                    }`}
-                  >
-                    0{idx + 1}
-                  </span>
-                </div>
-                <div className="mt-6">
-                  <h3
-                    className={`ui-accent-copy text-sm sm:text-base ${
-                      activeStep === idx ? 'text-white' : 'text-slate-900'
-                    }`}
-                  >
-                    {step.title}
-                  </h3>
-                </div>
-              </button>
-            ))}
+                    <div
+                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
+                        isActive
+                          ? 'bg-[var(--site-primary)] text-white shadow-md shadow-blue-100'
+                          : 'bg-[var(--site-primary-soft)] text-[var(--site-primary)]'
+                      }`}
+                    >
+                      <step.icon className="h-5 w-5" />
+                    </div>
+                    <div className="min-w-0 flex-1">
+                      <p className="ui-accent-kicker text-[11px] uppercase text-[var(--site-primary)]">
+                        Step 0{idx + 1}
+                      </p>
+                      <h3 className="ui-accent-copy mt-1 text-base text-slate-900">{step.title}</h3>
+                      <p className="mt-1 text-sm leading-relaxed text-slate-500">{step.desc}</p>
+                    </div>
+                  </button>
+                );
+              })}
+            </div>
           </div>
 
-          <AnimatePresence initial={false}>
-            {activeStep !== null && (
-              <motion.div
-                key={activeStep}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: 10 }}
-                transition={{ duration: 0.2 }}
-                className="mt-4 rounded-[1.5rem] border border-[var(--site-border)] bg-[var(--site-primary-soft)]/35 p-4 shadow-sm shadow-blue-50 sm:mt-5 sm:p-5"
-              >
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <p className="ui-accent-kicker text-[11px] uppercase text-[var(--site-primary)]">
-                      Step 0{activeStep + 1}
+          <AnimatePresence mode="wait" initial={false}>
+            <motion.div
+              key={currentStep.title}
+              initial={{ opacity: 0, y: 10 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.2 }}
+              className="relative overflow-hidden rounded-[2rem] border border-[var(--site-border)] bg-[linear-gradient(135deg,#f8fbff_0%,#eef5ff_100%)] p-5 shadow-xl shadow-blue-50 sm:p-7"
+            >
+              <div className="absolute right-0 top-0 h-44 w-44 rounded-full bg-[radial-gradient(circle,rgba(53,106,246,0.14),transparent_68%)] blur-2xl" />
+              <div className="absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,#356AF6_0%,#6EA8FF_100%)]" />
+
+              <div className="relative space-y-5">
+                <div className="flex items-start justify-between gap-4">
+                  <div className="space-y-2">
+                    <p className="ui-accent-kicker text-xs uppercase text-[var(--site-primary)]">
+                      Step 0{selectedStepIndex + 1}
                     </p>
-                    <h3 className="ui-accent-copy mt-1 text-lg text-slate-900">
-                      {steps[activeStep].title}
+                    <h3 className="text-[1.75rem] font-black leading-[1.08] text-slate-950 sm:text-[2.2rem]">
+                      {currentStep.title}
                     </h3>
                   </div>
-                  <p className="max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
-                    {steps[activeStep].desc}
+                  <div className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[1.35rem] bg-[var(--site-primary)] text-white shadow-lg shadow-blue-100 sm:h-16 sm:w-16">
+                    <currentStep.icon className="h-7 w-7 sm:h-8 sm:w-8" />
+                  </div>
+                </div>
+
+                <div className="rounded-[1.45rem] border border-white/70 bg-white/90 p-4 shadow-sm shadow-blue-50 sm:p-5">
+                  <p className="ui-accent-kicker text-[11px] uppercase text-[var(--site-primary)]">
+                    What happens here
+                  </p>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-600 sm:text-base">
+                    {currentStep.desc}
                   </p>
                 </div>
-              </motion.div>
-            )}
+
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="rounded-[1.35rem] border border-[var(--site-border)] bg-white/85 p-4 shadow-sm shadow-blue-50">
+                    <p className="ui-accent-kicker text-[11px] uppercase text-slate-500">
+                      Current focus
+                    </p>
+                    <p className="ui-accent-copy mt-2 text-base text-slate-900">
+                      {currentStep.title}
+                    </p>
+                  </div>
+                  <div className="rounded-[1.35rem] border border-[var(--site-border)] bg-white/85 p-4 shadow-sm shadow-blue-50">
+                    <p className="ui-accent-kicker text-[11px] uppercase text-slate-500">
+                      {nextStep ? 'Up next' : 'End of flow'}
+                    </p>
+                    <p className="ui-accent-copy mt-2 text-base text-slate-900">
+                      {nextStep ? nextStep.title : 'Ready for pickup'}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            </motion.div>
           </AnimatePresence>
         </div>
       </section>
