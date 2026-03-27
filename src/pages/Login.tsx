@@ -38,7 +38,7 @@ export const Login = () => {
   };
 
   return (
-    <div className="mx-auto max-w-md py-8 sm:py-20">
+    <div className="mx-auto max-w-md px-1 py-8 sm:px-0 sm:py-20">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
@@ -49,7 +49,7 @@ export const Login = () => {
             className="mx-auto mb-5 h-14 w-14 rounded-2xl sm:mb-6 sm:h-16 sm:w-16"
             iconClassName="h-7 w-7 sm:h-8 sm:w-8"
           />
-          <h2 className="text-2xl font-black text-slate-900 sm:text-3xl">Welcome Back</h2>
+          <h2 className="ui-display text-2xl text-slate-900 sm:text-3xl">Welcome Back</h2>
           <p className="text-sm font-medium text-slate-500 sm:text-base">
             Sign in as a customer or admin to continue in {APP_NAME}.
           </p>
@@ -59,7 +59,7 @@ export const Login = () => {
           <button
             type="button"
             onClick={() => setMode('customer')}
-            className={`rounded-xl px-4 py-3 text-sm font-bold transition-colors ${
+            className={`ui-accent-copy rounded-xl px-4 py-3 text-sm transition-colors ${
               mode === 'customer' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500'
             }`}
           >
@@ -68,7 +68,7 @@ export const Login = () => {
           <button
             type="button"
             onClick={() => setMode('admin')}
-            className={`rounded-xl px-4 py-3 text-sm font-bold transition-colors ${
+            className={`ui-accent-copy rounded-xl px-4 py-3 text-sm transition-colors ${
               mode === 'admin' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500'
             }`}
           >
@@ -129,7 +129,7 @@ export const Login = () => {
           <button
             type="submit"
             disabled={isSubmitting || appMode === 'unconfigured'}
-            className="group flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 py-4 font-bold text-white shadow-lg shadow-indigo-100 transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="ui-accent-copy group flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 py-4 text-white shadow-lg shadow-indigo-100 transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSubmitting ? 'Signing In...' : `Login as ${mode === 'admin' ? 'Admin' : 'Customer'}`}
             <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
@@ -139,7 +139,7 @@ export const Login = () => {
         <div className="text-center pt-4 border-t border-slate-100">
           <p className="text-sm text-slate-500 font-medium">
             Don&apos;t have an account?{' '}
-            <Link to="/register" className="text-indigo-600 font-bold hover:underline">
+            <Link to="/register" className="ui-accent-copy text-indigo-600 hover:underline">
               Register Now
             </Link>
           </p>
@@ -186,14 +186,14 @@ export const Register = () => {
   };
 
   return (
-    <div className="mx-auto max-w-md py-8 sm:py-12">
+    <div className="mx-auto max-w-md px-1 py-8 sm:px-0 sm:py-12">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
         className="space-y-6 rounded-[2rem] border border-slate-100 bg-white p-5 shadow-2xl shadow-indigo-100 sm:space-y-8 sm:rounded-[2.5rem] sm:p-10"
       >
         <div className="text-center space-y-2">
-          <h2 className="text-2xl font-black text-slate-900 sm:text-3xl">Join {APP_NAME}</h2>
+          <h2 className="ui-display text-2xl text-slate-900 sm:text-3xl">Join {APP_NAME}</h2>
           <p className="text-sm font-medium text-slate-500 sm:text-base">
             Create an account to track orders easily.
           </p>
@@ -283,7 +283,7 @@ export const Register = () => {
           <button
             type="submit"
             disabled={isSubmitting || appMode === 'unconfigured'}
-            className="w-full py-4 bg-indigo-600 text-white rounded-2xl font-bold hover:bg-indigo-700 transition-colors shadow-lg shadow-indigo-100 flex items-center justify-center gap-2 group mt-4 disabled:cursor-not-allowed disabled:opacity-60"
+            className="ui-accent-copy mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 py-4 text-white shadow-lg shadow-indigo-100 transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSubmitting ? 'Creating Account...' : 'Register'}
             <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
@@ -293,7 +293,7 @@ export const Register = () => {
         <div className="text-center pt-4 border-t border-slate-100">
           <p className="text-sm text-slate-500 font-medium">
             Already have an account?{' '}
-            <Link to="/login" className="text-indigo-600 font-bold hover:underline">
+            <Link to="/login" className="ui-accent-copy text-indigo-600 hover:underline">
               Login Now
             </Link>
           </p>

@@ -76,81 +76,96 @@ export const Landing = () => {
   const [activeStep, setActiveStep] = React.useState<number | null>(0);
 
   return (
-    <div className="space-y-10 pb-10 sm:space-y-20 sm:pb-20">
-      <section className="relative overflow-hidden rounded-[1.9rem] bg-gradient-to-br from-indigo-600 via-violet-600 to-sky-500 px-4 py-12 text-white shadow-2xl shadow-indigo-200/60 sm:rounded-[2.6rem] sm:px-8 sm:py-20 lg:px-12 lg:py-24">
-        <div className="absolute right-0 top-0 -mr-20 -mt-20 h-72 w-72 rounded-full bg-white/10 blur-3xl sm:h-96 sm:w-96" />
-        <div className="absolute bottom-0 left-0 -mb-20 -ml-20 h-72 w-72 rounded-full bg-indigo-950/25 blur-3xl sm:h-96 sm:w-96" />
+    <div className="space-y-10 px-1 pb-10 sm:px-0 sm:space-y-20 sm:pb-20">
+      <section className="relative overflow-hidden rounded-[2rem] border border-[var(--site-border)] bg-white px-4 py-6 text-slate-900 shadow-[0_24px_70px_-40px_rgba(53,106,246,0.35)] sm:rounded-[2.6rem] sm:px-8 sm:py-16 lg:px-12 lg:py-20">
+        <div className="absolute right-0 top-0 h-48 w-48 rounded-full bg-[radial-gradient(circle,rgba(53,106,246,0.18),transparent_68%)] blur-2xl sm:h-72 sm:w-72" />
+        <div className="absolute bottom-0 left-0 h-40 w-40 rounded-full bg-[radial-gradient(circle,rgba(96,165,250,0.14),transparent_68%)] blur-2xl sm:h-64 sm:w-64" />
+        <div className="absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,#356AF6_0%,#6EA8FF_100%)]" />
 
-        <div className="relative grid gap-8 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:items-center">
-          <div className="space-y-6">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-black uppercase tracking-[0.22em] text-white/90">
-              <Printer className="h-4 w-4" />
-              {APP_NAME}
-            </div>
+        <div className="relative grid gap-5 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:items-center lg:gap-8">
+          <div className="space-y-6 sm:space-y-6">
+            <div className="space-y-5 sm:space-y-6">
+              <div className="ui-accent-kicker inline-flex items-center gap-2 rounded-full border border-[var(--site-border)] bg-[var(--site-primary-soft)] px-3 py-1.5 text-xs uppercase text-[var(--site-primary)]">
+                <Printer className="h-4 w-4" />
+                {APP_NAME}
+              </div>
 
-            <div className="space-y-4">
-              <h1 className="max-w-3xl text-3xl font-black leading-tight tracking-tight sm:text-5xl lg:text-6xl">
-                Fast, Easy, and Organized <br />
-                Print-to-Pickup
-              </h1>
-              <p className="max-w-2xl text-sm leading-relaxed text-indigo-50/90 sm:text-lg">
-                {APP_NAME} helps print shops receive files earlier, check page and color details,
-                and keep pickup more organized.
-              </p>
-            </div>
+              <div className="space-y-4">
+                <h1 className="max-w-3xl text-[2rem] font-black leading-[1.04] tracking-[-0.04em] text-slate-950 sm:text-5xl sm:leading-tight sm:tracking-tight lg:text-6xl">
+                  Fast, Easy, and Organized{' '}
+                  <span className="text-[var(--site-primary)]">
+                  <span className="hidden sm:inline">
+                    <br />
+                  </span>{' '}
+                  Print-to-Pickup
+                  </span>
+                </h1>
+                <p className="max-w-2xl text-[15px] leading-relaxed text-slate-600 sm:text-lg">
+                  {APP_NAME} helps print shops receive files earlier, check page and color details,
+                  and keep pickup more organized.
+                </p>
+              </div>
 
-            <div className="flex flex-col items-stretch gap-3 sm:flex-row sm:items-center">
-              <Link
-                to="/create-order"
-                className="flex w-full items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3 text-base font-bold text-indigo-700 shadow-xl shadow-indigo-950/20 transition-all hover:bg-indigo-50 sm:w-auto sm:px-8 sm:py-4"
-              >
-                Start Order
-                <ArrowRight className="h-5 w-5" />
-              </Link>
-              <Link
-                to="/about"
-                className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-5 py-3 text-base font-bold text-white transition-all hover:bg-white/15 sm:w-auto sm:px-8 sm:py-4"
-              >
-                Learn More
-              </Link>
-              {!user && (
+              <div className="grid grid-cols-2 gap-3 sm:flex sm:items-center">
                 <Link
-                  to="/guest"
-                  className="flex w-full items-center justify-center gap-2 rounded-2xl border border-white/15 bg-transparent px-5 py-3 text-base font-bold text-white/90 transition-all hover:bg-white/10 sm:w-auto sm:px-8 sm:py-4"
+                  to="/create-order"
+                  className="ui-accent-copy col-span-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--site-primary)] px-5 py-3 text-base text-white shadow-lg shadow-blue-100 transition-all hover:bg-[var(--site-primary-strong)] sm:w-auto sm:px-8 sm:py-4"
                 >
-                  <QrCode className="h-5 w-5" />
-                  Guest Access
+                  Start Order
+                  <ArrowRight className="h-5 w-5" />
                 </Link>
-              )}
+                <Link
+                  to="/about"
+                  className={`ui-accent-copy flex w-full items-center justify-center gap-2 rounded-2xl border border-[var(--site-border)] bg-white px-5 py-3 text-base text-slate-900 transition-all hover:border-[var(--site-border-strong)] hover:bg-[var(--site-primary-soft)] sm:w-auto sm:px-8 sm:py-4 ${
+                    user ? 'col-span-2' : ''
+                  }`}
+                >
+                  Learn More
+                </Link>
+                {!user && (
+                  <Link
+                    to="/guest"
+                    className="ui-accent-copy flex w-full items-center justify-center gap-2 rounded-2xl border border-[var(--site-border)] bg-white px-5 py-3 text-base text-slate-900 transition-all hover:border-[var(--site-border-strong)] hover:bg-[var(--site-primary-soft)] sm:w-auto sm:px-8 sm:py-4"
+                  >
+                    <QrCode className="h-5 w-5 text-[var(--site-primary)]" />
+                    Guest Access
+                  </Link>
+                )}
+              </div>
             </div>
 
-            <div className="grid grid-cols-3 gap-2 sm:max-w-xl sm:gap-3">
-              {supportedInputs.map((type) => (
-                <div
-                  key={type.label}
-                  className="rounded-2xl border border-white/15 bg-white/10 px-2 py-3 text-center backdrop-blur-sm sm:px-3"
-                >
-                  <type.icon className="mx-auto h-5 w-5 text-white/90" />
-                  <p className="mt-2 text-[10px] font-bold leading-tight text-white/90 sm:text-xs">
-                    {type.label}
-                  </p>
-                </div>
-              ))}
+            <div className="space-y-3 lg:pt-2">
+              <p className="ui-accent-kicker text-[11px] uppercase text-slate-400">
+                Supported Formats
+              </p>
+              <div className="grid grid-cols-3 gap-2.5 sm:max-w-xl sm:gap-3">
+                {supportedInputs.map((type) => (
+                  <div
+                    key={type.label}
+                    className="rounded-2xl border border-[var(--site-border)] bg-[var(--site-surface)] px-2.5 py-3 text-center shadow-sm shadow-blue-50 sm:px-3"
+                  >
+                    <type.icon className="mx-auto h-5 w-5 text-[var(--site-primary)]" />
+                    <p className="ui-accent-copy mt-2 text-[10px] leading-tight text-slate-600 sm:text-xs">
+                      {type.label}
+                    </p>
+                  </div>
+                ))}
+              </div>
             </div>
           </div>
 
-          <div className="hidden rounded-[2rem] border border-white/15 bg-slate-950/20 p-4 shadow-2xl shadow-indigo-950/20 backdrop-blur-sm lg:block sm:p-6">
-            <div className="rounded-[1.6rem] border border-white/10 bg-white/10 p-4 sm:p-5">
+          <div className="hidden rounded-[2rem] border border-[var(--site-border)] bg-[linear-gradient(135deg,#f8fbff_0%,#edf4ff_100%)] p-4 shadow-xl shadow-blue-50 lg:block sm:p-6">
+            <div className="rounded-[1.6rem] border border-[var(--site-border)] bg-white p-4 sm:p-5">
               <div className="flex items-start justify-between gap-4">
                 <div>
-                  <p className="text-xs font-black uppercase tracking-[0.24em] text-indigo-100">
+                  <p className="ui-accent-kicker text-xs uppercase text-[var(--site-primary)]">
                     Why Teams Use It
                   </p>
-                  <h2 className="mt-2 max-w-[14rem] text-xl font-black leading-tight text-white sm:max-w-none sm:text-2xl">
+                  <h2 className="ui-accent-copy mt-2 max-w-[14rem] text-xl leading-tight text-slate-950 sm:max-w-none sm:text-2xl">
                     A smoother path from upload to pickup
                   </h2>
                 </div>
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-white sm:h-12 sm:w-12">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--site-primary)] text-white shadow-md shadow-blue-100 sm:h-12 sm:w-12">
                   <CheckCircle className="h-6 w-6" />
                 </div>
               </div>
@@ -159,12 +174,12 @@ export const Landing = () => {
                 {heroHighlights.map((item) => (
                   <div
                     key={item}
-                    className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/10 px-4 py-3"
+                    className="flex items-start gap-3 rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)]/40 px-4 py-3"
                   >
-                    <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/15 text-xs font-black text-white">
+                    <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-black text-[var(--site-primary)] ring-1 ring-[var(--site-border)]">
                       +
                     </span>
-                    <p className="text-sm leading-relaxed text-indigo-50/90">{item}</p>
+                    <p className="text-sm leading-relaxed text-slate-600">{item}</p>
                   </div>
                 ))}
               </div>
@@ -173,46 +188,38 @@ export const Landing = () => {
         </div>
       </section>
 
-      <section className="lg:hidden">
-        <div className="rounded-[1.7rem] border border-indigo-100 bg-gradient-to-br from-indigo-600 via-violet-600 to-sky-500 p-4 text-white shadow-xl shadow-indigo-200/60">
-          <div className="rounded-[1.35rem] border border-white/10 bg-slate-950/18 p-4 backdrop-blur-sm">
-            <div className="flex items-start justify-between gap-4">
-              <div>
-                <p className="text-xs font-black uppercase tracking-[0.24em] text-indigo-100">
-                  Why Teams Use It
-                </p>
-                <h2 className="mt-2 max-w-[14rem] text-2xl font-black leading-tight text-white">
-                  A smoother path from upload to pickup
-                </h2>
+      <section className="rounded-[1.8rem] border border-[var(--site-border)] bg-white px-4 py-5 shadow-lg shadow-blue-50 lg:hidden">
+        <div className="max-w-3xl space-y-2 px-1">
+          <p className="ui-accent-kicker text-xs uppercase text-[var(--site-primary)]">
+            Why Teams Use It
+          </p>
+          <h2 className="ui-accent-copy max-w-[16rem] text-[1.6rem] leading-[1.1] text-slate-950">
+            A smoother path from upload to pickup
+          </h2>
+        </div>
+        <div className="mt-4 rounded-[1.55rem] border border-[var(--site-border)] bg-[linear-gradient(135deg,#f8fbff_0%,#eef5ff_100%)] p-3.5">
+          <div className="space-y-3">
+            {heroHighlights.map((item) => (
+              <div
+                key={item}
+                className="flex items-start gap-3 rounded-[1.2rem] border border-[var(--site-border)] bg-white px-4 py-3.5 shadow-sm shadow-blue-50"
+              >
+                <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-black text-[var(--site-primary)] ring-1 ring-[var(--site-border)]">
+                  +
+                </span>
+                <p className="text-[13px] leading-relaxed text-slate-600">{item}</p>
               </div>
-              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-white">
-                <CheckCircle className="h-6 w-6" />
-              </div>
-            </div>
-
-            <div className="mt-5 space-y-3">
-              {heroHighlights.map((item) => (
-                <div
-                  key={item}
-                  className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/10 px-4 py-3"
-                >
-                  <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/15 text-xs font-black text-white">
-                    +
-                  </span>
-                  <p className="text-sm leading-relaxed text-indigo-50/90">{item}</p>
-                </div>
-              ))}
-            </div>
+            ))}
           </div>
         </div>
       </section>
 
       <section className="mx-auto max-w-6xl space-y-6">
         <div className="max-w-3xl space-y-3">
-          <p className="text-xs font-black uppercase tracking-[0.24em] text-indigo-500">
+          <p className="ui-accent-kicker text-xs uppercase text-[var(--site-primary)]">
             Why Choose {APP_NAME}
           </p>
-          <h2 className="text-2xl font-black text-slate-900 sm:text-4xl">
+          <h2 className="text-[1.6rem] font-black leading-[1.1] text-slate-900 sm:text-4xl">
             Built for people who want printing to feel easier
           </h2>
           <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
@@ -229,7 +236,7 @@ export const Landing = () => {
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
                 <item.icon className="h-6 w-6" />
               </div>
-              <h3 className="mt-4 text-lg font-black text-slate-900">{item.title}</h3>
+              <h3 className="ui-accent-copy mt-4 text-lg text-slate-900">{item.title}</h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-600">{item.desc}</p>
             </div>
           ))}
@@ -238,10 +245,12 @@ export const Landing = () => {
 
       <section className="mx-auto max-w-6xl">
         <div className="mb-8 text-center sm:mb-12">
-          <h2 className="text-2xl font-black text-slate-900 sm:text-3xl">How it Works</h2>
+          <h2 className="text-[1.6rem] font-black leading-[1.1] text-slate-900 sm:text-3xl">
+            How it Works
+          </h2>
         </div>
 
-        <div className="rounded-[2rem] border border-indigo-100/80 bg-gradient-to-br from-indigo-50 via-white to-sky-50 p-4 shadow-xl shadow-indigo-100/40 sm:rounded-[2.5rem] sm:p-6">
+        <div className="rounded-[2rem] border border-[var(--site-border)] bg-white p-4 shadow-xl shadow-blue-50 sm:rounded-[2.5rem] sm:p-6">
           <div className="grid grid-cols-1 gap-3 min-[430px]:grid-cols-2 lg:grid-cols-4 lg:gap-4">
             {steps.map((step, idx) => (
               <button
@@ -256,23 +265,23 @@ export const Landing = () => {
                 onFocus={() => setActiveStep(idx)}
                 className={`group relative overflow-hidden rounded-[1.4rem] border px-4 py-4 text-left transition-all duration-300 sm:px-5 sm:py-5 ${
                   activeStep === idx
-                    ? 'border-indigo-500 bg-indigo-600 text-white shadow-xl shadow-indigo-200/80'
-                    : 'border-white/90 bg-white/90 text-slate-900 shadow-md shadow-indigo-100/70 hover:-translate-y-0.5 hover:border-indigo-200 hover:shadow-lg'
+                    ? 'border-[var(--site-primary)] bg-[var(--site-primary)] text-white shadow-lg shadow-blue-100'
+                    : 'border-[var(--site-border)] bg-[var(--site-surface)] text-slate-900 shadow-sm shadow-blue-50 hover:-translate-y-0.5 hover:border-[var(--site-border-strong)] hover:shadow-md'
                 }`}
               >
-                <div className="absolute inset-x-0 top-0 h-1 bg-gradient-to-r from-indigo-500 via-sky-400 to-fuchsia-400 opacity-80" />
+                <div className="absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,#356AF6_0%,#6EA8FF_100%)] opacity-90" />
                 <div className="flex items-start justify-between gap-3">
                   <div
                     className={`flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl transition-all duration-300 sm:h-14 sm:w-14 ${
                       activeStep === idx
                         ? 'bg-white/18 text-white'
-                        : 'bg-indigo-50 text-indigo-600 group-hover:bg-indigo-100'
+                        : 'bg-[var(--site-primary-soft)] text-[var(--site-primary)] group-hover:bg-[var(--site-primary-soft)]'
                     }`}
                   >
                     <step.icon className="h-6 w-6 sm:h-7 sm:w-7" />
                   </div>
                   <span
-                    className={`inline-flex h-8 min-w-8 items-center justify-center rounded-full px-2 text-[11px] font-black uppercase tracking-[0.18em] ${
+                    className={`ui-accent-kicker inline-flex h-8 min-w-8 items-center justify-center rounded-full px-2 text-[11px] uppercase ${
                       activeStep === idx ? 'bg-white/14 text-indigo-100' : 'bg-slate-100 text-slate-500'
                     }`}
                   >
@@ -281,7 +290,7 @@ export const Landing = () => {
                 </div>
                 <div className="mt-6">
                   <h3
-                    className={`text-sm font-black sm:text-base ${
+                    className={`ui-accent-copy text-sm sm:text-base ${
                       activeStep === idx ? 'text-white' : 'text-slate-900'
                     }`}
                   >
@@ -300,14 +309,14 @@ export const Landing = () => {
                 animate={{ opacity: 1, y: 0 }}
                 exit={{ opacity: 0, y: 10 }}
                 transition={{ duration: 0.2 }}
-                className="mt-4 rounded-[1.5rem] border border-indigo-100 bg-white/90 p-4 shadow-lg shadow-indigo-100/60 sm:mt-5 sm:p-5"
+                className="mt-4 rounded-[1.5rem] border border-[var(--site-border)] bg-[var(--site-primary-soft)]/35 p-4 shadow-sm shadow-blue-50 sm:mt-5 sm:p-5"
               >
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
-                    <p className="text-[11px] font-black uppercase tracking-[0.24em] text-indigo-500">
+                    <p className="ui-accent-kicker text-[11px] uppercase text-[var(--site-primary)]">
                       Step 0{activeStep + 1}
                     </p>
-                    <h3 className="mt-1 text-lg font-black text-slate-900">
+                    <h3 className="ui-accent-copy mt-1 text-lg text-slate-900">
                       {steps[activeStep].title}
                     </h3>
                   </div>
@@ -321,15 +330,17 @@ export const Landing = () => {
         </div>
       </section>
 
-      <section className="rounded-[2rem] border border-indigo-100 bg-gradient-to-br from-indigo-600 to-violet-600 p-6 text-white shadow-xl shadow-indigo-200/70 sm:p-8">
+      <section className="rounded-[2rem] border border-[var(--site-border)] bg-white p-6 shadow-xl shadow-blue-50 sm:p-8">
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
           <div className="space-y-3">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-black uppercase tracking-[0.22em] text-indigo-100">
+            <div className="ui-accent-kicker inline-flex items-center gap-2 rounded-full border border-[var(--site-border)] bg-[var(--site-primary-soft)] px-3 py-1.5 text-xs uppercase text-[var(--site-primary)]">
               <CheckCircle className="h-4 w-4" />
               Learn More
             </div>
-            <h2 className="text-2xl font-black sm:text-4xl">Need the full details?</h2>
-            <p className="max-w-2xl text-sm leading-relaxed text-indigo-50/90 sm:text-base">
+            <h2 className="text-[1.6rem] font-black leading-[1.1] text-slate-950 sm:text-4xl">
+              Need the full details?
+            </h2>
+            <p className="max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
               Visit the About page for the full overview, or check the FAQs for quick answers about
               uploads, pricing, and pickup.
             </p>
@@ -338,14 +349,14 @@ export const Landing = () => {
           <div className="flex flex-col gap-3 sm:flex-row">
             <Link
               to="/about"
-              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-bold text-indigo-700 transition-colors hover:bg-indigo-50"
+              className="ui-accent-copy inline-flex items-center justify-center gap-2 rounded-2xl bg-[var(--site-primary)] px-5 py-3 text-sm text-white transition-colors hover:bg-[var(--site-primary-strong)]"
             >
               Open About
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
               to="/faq"
-              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-white/15"
+              className="ui-accent-copy inline-flex items-center justify-center gap-2 rounded-2xl border border-[var(--site-border)] bg-white px-5 py-3 text-sm text-slate-900 transition-colors hover:border-[var(--site-border-strong)] hover:bg-[var(--site-primary-soft)]"
             >
               Browse FAQs
             </Link>

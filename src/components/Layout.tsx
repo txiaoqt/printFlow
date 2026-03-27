@@ -84,8 +84,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       ];
 
   return (
-    <div className="min-h-screen bg-[#F8FAFC] flex flex-col font-sans text-slate-900">
-      <header className="sticky top-0 z-50 border-b border-slate-200 bg-white/85 backdrop-blur-md">
+    <div className="flex min-h-screen flex-col bg-transparent font-sans text-slate-900">
+      <header className="sticky top-0 z-50 border-b border-[var(--site-border)] bg-white/92 backdrop-blur-md">
         <div className={cn('mx-auto px-4 sm:px-6 lg:px-8', isAdminPage ? 'max-w-[1680px]' : 'max-w-7xl')}>
           <div className="flex h-14 items-center justify-between sm:h-16">
             <Link to={brandPath} className="flex items-center gap-2 group">
@@ -93,7 +93,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 className="h-8 w-8 transition-transform group-hover:scale-105 sm:h-10 sm:w-10"
                 iconClassName="h-4 w-4 sm:h-6 sm:w-6"
               />
-              <span className="bg-gradient-to-r from-indigo-600 to-sky-700 bg-clip-text text-base font-bold text-transparent sm:text-xl">
+              <span className="ui-accent-copy text-base text-slate-900 sm:text-xl">
                 {APP_NAME}
               </span>
             </Link>
@@ -108,10 +108,10 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                     className={cn(
                       'px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2',
                       location.pathname.startsWith(item.path) && item.path !== '/'
-                        ? 'bg-indigo-50 text-indigo-700'
-                        : location.pathname === item.path
-                          ? 'bg-indigo-50 text-indigo-700'
-                          : 'text-slate-600 hover:bg-slate-50 hover:text-slate-900',
+                        ? 'bg-[var(--site-primary-soft)] text-[var(--site-primary)]'
+                      : location.pathname === item.path
+                          ? 'bg-[var(--site-primary-soft)] text-[var(--site-primary)]'
+                          : 'text-slate-600 hover:bg-[var(--site-primary-soft)] hover:text-slate-900',
                     )}
                   >
                     <item.icon className="w-4 h-4" />
@@ -140,7 +140,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               ) : (
                 <Link
                   to="/login"
-                  className="px-5 py-2 bg-indigo-600 text-white rounded-lg text-sm font-semibold hover:bg-indigo-700 transition-colors shadow-md shadow-indigo-100 flex items-center gap-2"
+                  className="ui-accent-copy flex items-center gap-2 rounded-xl bg-[var(--site-primary)] px-5 py-2 text-sm text-white shadow-md shadow-blue-100 transition-colors hover:bg-[var(--site-primary-strong)]"
                 >
                   <LogIn className="w-4 h-4" />
                   Login
@@ -176,7 +176,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               exit={{ opacity: 0, y: -20 }}
               className="fixed inset-x-0 top-14 z-50 md:hidden sm:top-16"
             >
-              <div className="mx-3 mt-3 overflow-hidden rounded-[1.75rem] border border-slate-200 bg-white/96 shadow-2xl shadow-slate-900/10 backdrop-blur">
+              <div className="mx-3 mt-3 overflow-hidden rounded-[1.75rem] border border-[var(--site-border)] bg-white/96 shadow-2xl shadow-slate-900/10 backdrop-blur">
                 <div className="max-h-[calc(100dvh-5.5rem)] overflow-y-auto px-4 pb-5 pt-3 sm:max-h-[calc(100dvh-6.5rem)]">
                   <div className="space-y-1.5">
                     {navItems
@@ -189,10 +189,10 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                           className={cn(
                             'flex items-center gap-3 rounded-2xl px-4 py-3 text-base font-medium transition-colors',
                             location.pathname.startsWith(item.path) && item.path !== '/'
-                              ? 'bg-indigo-50 text-indigo-700'
-                              : location.pathname === item.path
-                                ? 'bg-indigo-50 text-indigo-700'
-                                : 'text-slate-600 hover:bg-slate-50',
+                              ? 'bg-[var(--site-primary-soft)] text-[var(--site-primary)]'
+                            : location.pathname === item.path
+                                ? 'bg-[var(--site-primary-soft)] text-[var(--site-primary)]'
+                                : 'text-slate-600 hover:bg-[var(--site-primary-soft)]',
                           )}
                         >
                           <item.icon className="h-5 w-5" />
@@ -203,7 +203,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                       <Link
                         to="/login"
                         onClick={() => setIsMobileMenuOpen(false)}
-                        className="flex items-center gap-3 rounded-2xl bg-indigo-50 px-4 py-3 text-base font-medium text-indigo-600"
+                        className="flex items-center gap-3 rounded-2xl bg-[var(--site-primary-soft)] px-4 py-3 text-base font-medium text-[var(--site-primary)]"
                       >
                         <LogIn className="h-5 w-5" />
                         Login
@@ -240,10 +240,10 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               exit={{ opacity: 0, scale: 0.98, y: 8 }}
               className="w-full max-w-sm rounded-[1.75rem] border border-white/70 bg-white p-5 shadow-2xl shadow-slate-900/15 sm:p-6"
             >
-              <p className="text-xs font-black uppercase tracking-[0.24em] text-indigo-500">
+              <p className="ui-accent-kicker text-xs uppercase text-[var(--site-primary)]">
                 Confirm Logout
               </p>
-              <h3 className="mt-2 text-xl font-black text-slate-900">
+              <h3 className="ui-display mt-2 text-xl text-slate-900">
                 Are you sure you want to log out?
               </h3>
               <p className="mt-2 text-sm leading-relaxed text-slate-500">
@@ -255,7 +255,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                   type="button"
                   onClick={() => setIsLogoutPromptOpen(false)}
                   disabled={isSigningOut}
-                  className="w-full rounded-2xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+                  className="ui-accent-copy w-full rounded-2xl border border-slate-200 px-5 py-3 text-sm text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
                 >
                   Cancel
                 </button>
@@ -263,7 +263,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                   type="button"
                   onClick={() => void handleLogout()}
                   disabled={isSigningOut}
-                  className="w-full rounded-2xl bg-red-500 px-5 py-3 text-sm font-bold text-white shadow-lg shadow-red-100 transition-colors hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+                  className="ui-accent-copy w-full rounded-2xl bg-red-500 px-5 py-3 text-sm text-white shadow-lg shadow-red-100 transition-colors hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
                 >
                   {isSigningOut ? 'Logging out...' : 'Log out'}
                 </button>
@@ -276,7 +276,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       <main className="flex-grow">
         <div
           className={cn(
-            'mx-auto px-3 py-4 sm:px-6 sm:py-8 lg:px-8',
+            'mx-auto px-4 py-4 sm:px-6 sm:py-8 lg:px-8',
             isAdminPage ? 'max-w-[1680px]' : 'max-w-7xl',
           )}
         >
@@ -285,13 +285,13 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       </main>
 
       {!isAdminPage && (
-        <footer className="border-t border-slate-200 bg-white py-8 sm:py-10">
+        <footer className="border-t border-[var(--site-border)] bg-white/88 py-8 backdrop-blur-sm sm:py-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-4 md:gap-8">
             <div className="col-span-1 md:col-span-2">
               <div className="mb-3 flex items-center gap-2 sm:mb-4">
                 <BrandMark className="h-8 w-8 rounded-lg" iconClassName="h-5 w-5" />
-                <span className="text-lg font-bold text-slate-900">{APP_NAME}</span>
+                <span className="ui-accent-copy text-lg text-slate-900">{APP_NAME}</span>
               </div>
               <p className="max-w-sm text-sm text-slate-500 sm:text-base">
                 Cloud-based print-to-pickup for online and walk-in customers.
@@ -304,7 +304,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 <ul className="space-y-2 text-slate-500 text-sm">
                   {footerLinks.map((item) => (
                     <li key={item.href}>
-                      <Link to={item.href} className="hover:text-indigo-600">
+                      <Link to={item.href} className="hover:text-[var(--site-primary)]">
                         {item.label}
                       </Link>
                     </li>
@@ -317,17 +317,17 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               <h4 className="mb-3 font-semibold text-slate-900 sm:mb-4">Support</h4>
               <ul className="space-y-2 text-slate-500 text-sm">
                 <li>
-                  <a href="mailto:support@swiftpress.local" className="hover:text-indigo-600">
+                  <a href="mailto:support@swiftpress.local" className="hover:text-[var(--site-primary)]">
                     Email Support
                   </a>
                 </li>
                 <li>
-                  <a href="tel:+639123456789" className="hover:text-indigo-600">
+                  <a href="tel:+639123456789" className="hover:text-[var(--site-primary)]">
                     Call Shop
                   </a>
                 </li>
                 <li>
-                  <a href="mailto:hello@swiftpress.local" className="hover:text-indigo-600">
+                  <a href="mailto:hello@swiftpress.local" className="hover:text-[var(--site-primary)]">
                     Contact Us
                   </a>
                 </li>

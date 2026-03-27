@@ -17,14 +17,14 @@ export const GuestEntry = () => {
   }
 
   return (
-    <div className="mx-auto max-w-md py-8 sm:py-20">
+    <div className="mx-auto max-w-md px-1 py-8 sm:px-0 sm:py-20">
       <motion.div
         initial={{ opacity: 0, scale: 0.95 }}
         animate={{ opacity: 1, scale: 1 }}
-        className="space-y-6 rounded-[2rem] border border-slate-100 bg-white p-5 text-center shadow-2xl shadow-indigo-100 sm:space-y-10 sm:rounded-[2.5rem] sm:p-10"
+        className="space-y-6 rounded-[2rem] border border-[var(--site-border)] bg-white p-5 text-center shadow-[0_24px_70px_-40px_rgba(53,106,246,0.35)] sm:space-y-10 sm:rounded-[2.5rem] sm:p-10"
       >
         <div className="space-y-5 sm:space-y-6">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-[1.35rem] bg-indigo-50 text-indigo-600 shadow-inner sm:h-20 sm:w-20 sm:rounded-3xl">
+          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-[1.35rem] bg-[var(--site-primary-soft)] text-[var(--site-primary)] shadow-inner sm:h-20 sm:w-20 sm:rounded-3xl">
             <QrCode className="h-8 w-8 sm:h-10 sm:w-10" />
           </div>
           <div className="space-y-2">
@@ -35,11 +35,11 @@ export const GuestEntry = () => {
           </div>
         </div>
 
-        <div className="flex items-start gap-3 rounded-2xl bg-indigo-50 p-4 text-left sm:gap-4 sm:p-6">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-indigo-600 shadow-sm">
+        <div className="flex items-start gap-3 rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)]/70 p-4 text-left sm:gap-4 sm:p-6">
+          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[var(--site-primary)] shadow-sm shadow-blue-50">
             <Info className="h-5 w-5" />
           </div>
-          <p className="text-xs font-medium leading-relaxed text-indigo-700">
+          <p className="text-xs font-medium leading-relaxed text-[var(--site-primary-strong)]">
             Your reference number will be saved on this device automatically so you can still track
             your order even if you forget to screenshot it.
           </p>
@@ -48,7 +48,7 @@ export const GuestEntry = () => {
         <div className="space-y-4">
           <button
             onClick={() => navigate('/create-order')}
-            className="group flex w-full items-center justify-center gap-3 rounded-2xl bg-indigo-600 py-4 text-base font-bold text-white shadow-xl shadow-indigo-100 transition-colors hover:bg-indigo-700 sm:py-5 sm:text-lg"
+            className="ui-accent-copy group flex w-full items-center justify-center gap-3 rounded-2xl bg-[var(--site-primary)] py-4 text-base text-white shadow-xl shadow-blue-100 transition-colors hover:bg-[var(--site-primary-strong)] sm:py-5 sm:text-lg"
           >
             Start as Guest
             <ArrowRight className="h-6 w-6 transition-transform group-hover:translate-x-1" />
@@ -62,7 +62,7 @@ export const GuestEntry = () => {
 
           <Link
             to="/login"
-            className="flex w-full items-center justify-center gap-3 rounded-2xl border-2 border-slate-100 bg-white py-4 text-sm font-bold text-slate-600 transition-colors hover:bg-slate-50 sm:text-base"
+            className="ui-accent-copy flex w-full items-center justify-center gap-3 rounded-2xl border-2 border-[var(--site-border)] bg-white py-4 text-sm text-slate-600 transition-colors hover:border-[var(--site-border-strong)] hover:bg-[var(--site-primary-soft)] sm:text-base"
           >
             <UserCheck className="h-5 w-5" />
             Login to Account

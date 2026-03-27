@@ -13,16 +13,16 @@ export const Dashboard = () => {
   const recentOrders = userOrders.filter(o => o.orderStatus === OrderStatus.COMPLETED || o.orderStatus === OrderStatus.CANCELLED).slice(0, 5);
 
   return (
-    <div className="space-y-8 pb-12 sm:space-y-12 sm:pb-20">
+    <div className="space-y-8 px-1 pb-12 sm:px-0 sm:space-y-12 sm:pb-20">
       {/* Welcome Header */}
       <header className="flex flex-col justify-between gap-4 md:flex-row md:items-center md:gap-6">
         <div className="space-y-2">
-          <h1 className="text-2xl font-black text-slate-900 sm:text-3xl">Welcome back, {user?.name}!</h1>
+          <h1 className="ui-display text-2xl text-slate-900 sm:text-3xl">Welcome back, {user?.name}!</h1>
           <p className="text-sm font-medium text-slate-500 sm:text-base">You have {activeOrders.length} active print orders today.</p>
         </div>
         <Link
           to="/create-order"
-          className="group flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3.5 font-bold text-white shadow-xl shadow-indigo-100 transition-colors hover:bg-indigo-700 sm:w-auto sm:px-8 sm:py-4"
+          className="ui-accent-copy group flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3.5 text-white shadow-xl shadow-indigo-100 transition-colors hover:bg-indigo-700 sm:w-auto sm:px-8 sm:py-4"
         >
           <Plus className="w-5 h-5 group-hover:rotate-90 transition-transform" />
           New Print Order
@@ -49,7 +49,7 @@ export const Dashboard = () => {
             </div>
             <div className="min-w-0">
               <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 sm:text-xs sm:tracking-widest">{stat.label}</p>
-              <p className="truncate text-base font-black text-slate-900 sm:text-xl">{stat.value}</p>
+              <p className="ui-metric truncate text-base text-slate-900 sm:text-xl">{stat.value}</p>
             </div>
           </div>
         ))}
@@ -59,7 +59,7 @@ export const Dashboard = () => {
       <section className="space-y-4 sm:space-y-6">
         <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
           <h2 className="text-xl font-black text-slate-900 sm:text-2xl">Active Orders</h2>
-          <Link to="/track" className="text-indigo-600 font-bold text-sm hover:underline">View All</Link>
+          <Link to="/track" className="ui-accent-copy text-sm text-indigo-600 hover:underline">View All</Link>
         </div>
         
         <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2 lg:grid-cols-3">
@@ -73,11 +73,11 @@ export const Dashboard = () => {
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="space-y-1">
                   <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">#{order.referenceNumber}</p>
-                  <h3 className="max-w-full break-words text-sm font-bold text-slate-900 sm:text-base sm:truncate">{order.fileName || 'Untitled Order'}</h3>
+                  <h3 className="ui-accent-copy max-w-full break-words text-sm text-slate-900 sm:text-base sm:truncate">{order.fileName || 'Untitled Order'}</h3>
                 </div>
                 <div className="text-left sm:text-right">
                   <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Queue</p>
-                  <p className="text-lg font-black text-indigo-600 sm:text-xl">#{order.queueNumber}</p>
+                  <p className="ui-metric text-lg text-indigo-600 sm:text-xl">#{order.queueNumber}</p>
                 </div>
               </div>
 
@@ -99,7 +99,7 @@ export const Dashboard = () => {
                 <Link
                   to="/track"
                   state={{ referenceNumber: order.referenceNumber }}
-                  className="flex-1 py-3 bg-indigo-50 text-indigo-600 rounded-xl font-bold text-sm text-center hover:bg-indigo-100 transition-colors"
+                  className="ui-accent-copy flex-1 rounded-xl bg-indigo-50 py-3 text-center text-sm text-indigo-600 transition-colors hover:bg-indigo-100"
                 >
                   Track
                 </Link>
@@ -129,7 +129,7 @@ export const Dashboard = () => {
             <div key={order.id} className="space-y-3 rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-sm">
               <div className="space-y-1">
                 <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">{order.referenceNumber}</p>
-                <p className="text-sm font-bold text-slate-900">{order.fileName || 'Untitled'}</p>
+                <p className="ui-accent-copy text-sm text-slate-900">{order.fileName || 'Untitled'}</p>
               </div>
               <div className="grid grid-cols-2 gap-3 text-sm">
                 <div>
@@ -168,10 +168,10 @@ export const Dashboard = () => {
             <tbody className="divide-y divide-slate-50">
               {recentOrders.length > 0 ? recentOrders.map((order) => (
                 <tr key={order.id} className="hover:bg-slate-50/50 transition-colors">
-                  <td className="px-8 py-4 font-bold text-slate-900">{order.referenceNumber}</td>
+                  <td className="ui-accent-copy px-8 py-4 text-slate-900">{order.referenceNumber}</td>
                   <td className="px-8 py-4 text-slate-600">{order.fileName || 'Untitled'}</td>
                   <td className="px-8 py-4 text-slate-400 text-sm">{new Date(order.submittedAt).toLocaleDateString()}</td>
-                  <td className="px-8 py-4 font-bold text-slate-900">{formatCurrency(order.estimatedTotal)}</td>
+                  <td className="ui-metric px-8 py-4 text-slate-900">{formatCurrency(order.estimatedTotal)}</td>
                   <td className="px-8 py-4">
                     <span className={cn(
                       "text-[10px] font-black uppercase px-2 py-1 rounded-full",

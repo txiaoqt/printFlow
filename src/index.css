@@ -1,1 +1,91 @@
+@import url("https://fonts.googleapis.com/css2?family=Roboto+Sans:opsz,wght@8..144,100..900&family=Sora:wght@500;600;700&display=swap");
 @import "tailwindcss";
+
+:root {
+  --site-bg: #f5f8ff;
+  --site-surface: #ffffff;
+  --site-border: #dce7ff;
+  --site-border-strong: #c7d8ff;
+  --site-primary: #356af6;
+  --site-primary-strong: #214fd8;
+  --site-primary-soft: #eef4ff;
+  --site-text: #0f172a;
+  --site-muted: #52607a;
+  --site-accent-font: "Sora", "Roboto Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --site-weight-bold: 650;
+  --site-weight-extrabold: 730;
+  --site-weight-black: 780;
+}
+
+html {
+  background: var(--site-bg);
+  font-family: "Roboto Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+body {
+  min-height: 100vh;
+  background:
+    radial-gradient(circle at top, rgba(53, 106, 246, 0.08), transparent 28%),
+    linear-gradient(180deg, #fcfdff 0%, #f5f8ff 58%, #f8faff 100%);
+  color: var(--site-text);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+body,
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+button {
+  font-family: var(--site-accent-font);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.font-bold {
+  font-weight: var(--site-weight-bold);
+}
+
+.font-extrabold {
+  font-weight: var(--site-weight-extrabold);
+}
+
+.font-black {
+  font-weight: var(--site-weight-black);
+}
+
+.ui-accent-copy {
+  font-family: var(--site-accent-font);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+.ui-accent-kicker {
+  font-family: var(--site-accent-font);
+  font-weight: 650;
+  letter-spacing: 0.16em;
+}
+
+.ui-display {
+  font-family: var(--site-accent-font);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.ui-metric {
+  font-family: var(--site-accent-font);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  font-family: var(--site-accent-font);
+  letter-spacing: -0.025em;
+}

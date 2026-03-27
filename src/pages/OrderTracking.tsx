@@ -66,8 +66,8 @@ export const OrderTracking = () => {
   const currentStatusIndex = foundOrder ? ORDER_STATUS_FLOW.indexOf(foundOrder.orderStatus) : -1;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8 py-4 sm:space-y-12 sm:py-12">
-      <section className="space-y-6 rounded-[1.75rem] border border-slate-100 bg-white p-4 shadow-xl shadow-slate-200/50 sm:space-y-8 sm:rounded-[2.5rem] sm:p-8">
+    <div className="mx-auto max-w-4xl space-y-8 px-1 py-4 sm:px-0 sm:space-y-12 sm:py-12">
+      <section className="space-y-6 rounded-[1.75rem] border border-[var(--site-border)] bg-white p-4 shadow-[0_24px_70px_-40px_rgba(53,106,246,0.35)] sm:space-y-8 sm:rounded-[2.5rem] sm:p-8">
         <div className="space-y-2 text-center">
           <h2 className="text-2xl font-black text-slate-900 sm:text-3xl">Track Your Order</h2>
           <p className="text-sm font-medium text-slate-500 sm:text-base">
@@ -81,13 +81,13 @@ export const OrderTracking = () => {
             value={searchRef}
             onChange={(event) => setSearchRef(event.target.value)}
             placeholder="PF-XXXXXXX"
-            className="w-full rounded-[1.5rem] border border-slate-200 bg-slate-50 py-4 pl-12 pr-4 text-base font-black uppercase tracking-widest outline-none transition-all placeholder:normal-case placeholder:font-medium placeholder:tracking-normal focus:border-indigo-500 focus:ring-4 focus:ring-indigo-500/10 sm:rounded-[2rem] sm:py-5 sm:pl-14 sm:pr-32 sm:text-lg"
+            className="w-full rounded-[1.5rem] border border-[var(--site-border)] bg-[var(--site-primary-soft)]/35 py-4 pl-12 pr-4 text-base font-black uppercase tracking-widest outline-none transition-all placeholder:normal-case placeholder:font-medium placeholder:tracking-normal focus:border-[var(--site-primary)] focus:ring-4 focus:ring-blue-100 sm:rounded-[2rem] sm:py-5 sm:pl-14 sm:pr-32 sm:text-lg"
           />
           <Search className="absolute left-4 top-[1.15rem] h-5 w-5 text-slate-400 sm:left-5 sm:top-1/2 sm:h-6 sm:w-6 sm:-translate-y-1/2" />
           <button
             type="submit"
             disabled={isSearching}
-            className="w-full rounded-xl bg-indigo-600 px-6 py-3 font-bold text-white shadow-lg shadow-indigo-100 transition-colors hover:bg-indigo-700 disabled:opacity-60 sm:absolute sm:right-3 sm:top-1/2 sm:w-auto sm:-translate-y-1/2 sm:rounded-[1.5rem]"
+            className="ui-accent-copy w-full rounded-xl bg-[var(--site-primary)] px-6 py-3 text-white shadow-lg shadow-blue-100 transition-colors hover:bg-[var(--site-primary-strong)] disabled:opacity-60 sm:absolute sm:right-3 sm:top-1/2 sm:w-auto sm:-translate-y-1/2 sm:rounded-[1.5rem]"
           >
             {isSearching ? 'Searching...' : 'Track'}
           </button>
@@ -98,7 +98,7 @@ export const OrderTracking = () => {
             <div className="flex items-center justify-between gap-4">
               <p className="text-sm font-bold text-slate-700">Saved on this device</p>
               {!user && (
-                <Link to="/guest" className="text-xs font-bold text-indigo-600 hover:underline">
+                <Link to="/guest" className="text-xs font-bold text-[var(--site-primary)] hover:underline">
                   Create another guest order
                 </Link>
               )}
@@ -119,7 +119,7 @@ export const OrderTracking = () => {
                     <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
                       Reference
                     </p>
-                    <p className="text-sm font-black text-slate-900">{reference.referenceNumber}</p>
+                    <p className="ui-metric text-sm text-slate-900">{reference.referenceNumber}</p>
                     <p className="mt-1 text-xs text-slate-500">
                       Queue #{reference.queueNumber} | {formatCurrency(reference.estimatedTotal)}
                     </p>
@@ -148,13 +148,13 @@ export const OrderTracking = () => {
             className="space-y-6 sm:space-y-8"
           >
             <div className="grid grid-cols-1 gap-4 sm:gap-8 md:grid-cols-3">
-              <div className="space-y-8 rounded-[1.75rem] border border-slate-100 bg-white p-4 shadow-lg sm:space-y-12 sm:rounded-[2.5rem] sm:p-8 md:col-span-2">
+              <div className="space-y-8 rounded-[1.75rem] border border-[var(--site-border)] bg-white p-4 shadow-[0_18px_45px_-36px_rgba(53,106,246,0.4)] sm:space-y-12 sm:rounded-[2.5rem] sm:p-8 md:col-span-2">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
                   <div className="space-y-1">
                     <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
                       Current Status
                     </p>
-                    <h3 className="text-xl font-black text-indigo-600 sm:text-2xl">
+                    <h3 className="text-xl font-black text-[var(--site-primary)] sm:text-2xl">
                       {foundOrder.orderStatus}
                     </h3>
                   </div>
@@ -162,7 +162,7 @@ export const OrderTracking = () => {
                     <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
                       Queue Number
                     </p>
-                    <p className="text-3xl font-black text-slate-900 sm:text-4xl">#{foundOrder.queueNumber}</p>
+                    <p className="ui-metric text-3xl text-slate-900 sm:text-4xl">#{foundOrder.queueNumber}</p>
                   </div>
                 </div>
 
@@ -174,7 +174,7 @@ export const OrderTracking = () => {
                           className={cn(
                             'mt-0.5 h-4 w-4 rounded-full border-4',
                             index <= currentStatusIndex
-                              ? 'border-indigo-100 bg-indigo-600'
+                              ? 'border-[var(--site-border)] bg-[var(--site-primary)]'
                               : 'border-slate-200 bg-white',
                           )}
                         />
@@ -182,7 +182,7 @@ export const OrderTracking = () => {
                           <div
                             className={cn(
                               'mt-2 h-7 w-0.5',
-                              index < currentStatusIndex ? 'bg-indigo-600' : 'bg-slate-200',
+                              index < currentStatusIndex ? 'bg-[var(--site-primary)]' : 'bg-slate-200',
                             )}
                           />
                         )}
@@ -192,7 +192,7 @@ export const OrderTracking = () => {
                           className={cn(
                             'text-sm font-bold',
                             index === currentStatusIndex
-                              ? 'text-indigo-600'
+                              ? 'text-[var(--site-primary)]'
                               : index < currentStatusIndex
                                 ? 'text-slate-700'
                                 : 'text-slate-400',
@@ -213,9 +213,9 @@ export const OrderTracking = () => {
                 </div>
 
                 <div className="relative hidden pb-12 pt-8 sm:block">
-                  <div className="absolute left-0 right-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-slate-100" />
+                  <div className="absolute left-0 right-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-[var(--site-primary-soft)]" />
                   <div
-                    className="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-indigo-600 transition-all duration-1000"
+                    className="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-[var(--site-primary)] transition-all duration-1000"
                     style={{
                       width:
                         currentStatusIndex >= 0
@@ -230,7 +230,7 @@ export const OrderTracking = () => {
                           className={cn(
                             'z-10 h-5 w-5 rounded-full border-4 transition-all duration-500',
                             index <= currentStatusIndex
-                              ? 'scale-125 border-indigo-100 bg-indigo-600'
+                              ? 'scale-125 border-[var(--site-border)] bg-[var(--site-primary)]'
                               : 'border-slate-200 bg-white',
                           )}
                         />
@@ -238,7 +238,7 @@ export const OrderTracking = () => {
                           className={cn(
                             'absolute top-8 whitespace-nowrap text-[10px] font-bold uppercase tracking-tighter transition-all duration-500',
                             index === currentStatusIndex
-                              ? 'text-indigo-600 opacity-100'
+                              ? 'text-[var(--site-primary)] opacity-100'
                               : 'text-slate-300 opacity-0 md:opacity-100',
                           )}
                         >
@@ -269,8 +269,8 @@ export const OrderTracking = () => {
                 </div>
               </div>
 
-              <div className="space-y-6 rounded-[1.75rem] border border-slate-100 bg-white p-4 shadow-lg sm:space-y-8 sm:rounded-[2.5rem] sm:p-8">
-                <h4 className="border-b border-slate-100 pb-4 font-bold text-slate-900">
+              <div className="space-y-6 rounded-[1.75rem] border border-[var(--site-border)] bg-white p-4 shadow-[0_18px_45px_-36px_rgba(53,106,246,0.4)] sm:space-y-8 sm:rounded-[2.5rem] sm:p-8">
+                <h4 className="ui-display border-b border-slate-100 pb-4 text-slate-900">
                   Order Summary
                 </h4>
 
@@ -318,17 +318,17 @@ export const OrderTracking = () => {
                 <div className="space-y-3 border-t border-slate-100 pt-5 sm:pt-6">
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold uppercase text-slate-400">Pages</span>
-                    <span className="text-sm font-black text-slate-900">{foundOrder.pageCount}</span>
+                    <span className="ui-metric text-sm text-slate-900">{foundOrder.pageCount}</span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold uppercase text-slate-400">Copies</span>
-                    <span className="text-sm font-black text-slate-900">
+                    <span className="ui-metric text-sm text-slate-900">
                       {foundOrder.settings.copies}
                     </span>
                   </div>
                   <div className="flex items-center justify-between">
                     <span className="text-xs font-bold uppercase text-slate-400">Total Amount</span>
-                    <span className="text-lg font-black text-indigo-600 sm:text-xl">
+                    <span className="ui-metric text-lg text-[var(--site-primary)] sm:text-xl">
                       {formatCurrency(foundOrder.estimatedTotal)}
                     </span>
                   </div>

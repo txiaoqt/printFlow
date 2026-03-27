@@ -11,6 +11,7 @@ import {
 } from 'lucide-react';
 import { APP_NAME } from '../constants';
 import { useApp } from '../store';
+import type { CatalogOption } from '../types';
 
 type FaqItem = {
   answer: string[];
@@ -36,6 +37,64 @@ function formatCurrency(value: number) {
   }).format(value);
 }
 
+function readNumericMetadata(metadata: Record<string, unknown> | undefined, key: string) {
+  const value = metadata?.[key];
+  return typeof value === 'number' ? value : undefined;
+}
+
+function readPriceRange(metadata: Record<string, unknown> | undefined) {
+  const value = metadata?.priceRange;
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    return null;
+  }
+
+  const min = readNumericMetadata(value as Record<string, unknown>, 'min');
+  const max = readNumericMetadata(value as Record<string, unknown>, 'max');
+  if (typeof min === 'number' && typeof max === 'number') {
+    return { max, min };
+  }
+
+  return null;
+}
+
+function describeFinishingPrice(option: CatalogOption) {
+  const paperSizePricing = option.metadata?.paperSizePricing;
+  if (paperSizePricing && typeof paperSizePricing === 'object' && !Array.isArray(paperSizePricing)) {
+    const entries = Object.entries(paperSizePricing)
+      .filter((entry): entry is [string, number] => typeof entry[1] === 'number')
+      .slice(0, 3);
+
+    if (entries.length > 0) {
+      const formatted = entries
+        .map(([paperSizeCode, price]) => `${paperSizeCode.toUpperCase()} ${formatCurrency(price)}`)
+        .join(', ');
+      return `${option.label}: ${formatted} per sheet${entries.length >= 3 ? ' depending on paper size' : ''}.`;
+    }
+  }
+
+  const parts: string[] = [];
+  if (typeof option.pricing?.flat === 'number' && option.pricing.flat > 0) {
+    parts.push(`${formatCurrency(option.pricing.flat)} flat`);
+  }
+  if (typeof option.pricing?.perCopy === 'number' && option.pricing.perCopy > 0) {
+    parts.push(`${formatCurrency(option.pricing.perCopy)} per copy`);
+  }
+  if (typeof option.pricing?.perPage === 'number' && option.pricing.perPage > 0) {
+    parts.push(`${formatCurrency(option.pricing.perPage)} per sheet`);
+  }
+
+  if (parts.length > 0) {
+    return `${option.label}: ${parts.join(' + ')}.`;
+  }
+
+  const priceRange = readPriceRange(option.metadata);
+  if (priceRange) {
+    return `${option.label}: usually ${formatCurrency(priceRange.min)} to ${formatCurrency(priceRange.max)}.`;
+  }
+
+  return `${option.label}: pricing depends on the selected setup.`;
+}
+
 export const Faq = () => {
   const { catalog } = useApp();
 
@@ -50,6 +109,23 @@ export const Faq = () => {
     .filter((option) => option.code !== 'none')
     .slice(0, 3)
     .map((option) => option.label);
+  const finishingServiceAnswers = React.useMemo(
+    () => {
+      const enabledOptions = catalog.finishingOptions.filter(
+        (option) => option.code !== 'none' && option.isActive !== false,
+      );
+
+      if (enabledOptions.length === 0) {
+        return ['Extra services like binding and lamination depend on the print shop setup shown in the app.'];
+      }
+
+      return [
+        'Extra service prices follow the current shop catalog in SwiftPress.',
+        ...enabledOptions.map((option) => describeFinishingPrice(option)),
+      ];
+    },
+    [catalog.finishingOptions],
+  );
 
   const faqGroups = React.useMemo<FaqGroup[]>(
     () => [
@@ -212,6 +288,11 @@ export const Faq = () => {
             ],
           },
           {
+            id: 'pricing-services',
+            question: 'How much are extra services like binding or lamination?',
+            answer: finishingServiceAnswers,
+          },
+          {
             id: 'pricing-review',
             question: 'What affects the total cost?',
             answer: [
@@ -262,164 +343,104 @@ export const Faq = () => {
         ],
       },
     ],
-    [bwRate, coloredRate, finishingHighlights, paymentMethodLabels],
+    [bwRate, coloredRate, finishingHighlights, finishingServiceAnswers, paymentMethodLabels],
   );
 
-  const [activeGroupId, setActiveGroupId] = React.useState(faqGroups[0]?.id ?? 'service');
   const [openItemId, setOpenItemId] = React.useState(faqGroups[0]?.items[0]?.id ?? '');
 
-  React.useEffect(() => {
-    if (!faqGroups.some((group) => group.id === activeGroupId)) {
-      setActiveGroupId(faqGroups[0]?.id ?? 'service');
-    }
-  }, [activeGroupId, faqGroups]);
-
-  React.useEffect(() => {
-    const activeGroup = faqGroups.find((group) => group.id === activeGroupId);
-    if (!activeGroup) {
-      return;
-    }
-
-    if (!activeGroup.items.some((item) => item.id === openItemId)) {
-      setOpenItemId(activeGroup.items[0]?.id ?? '');
-    }
-  }, [activeGroupId, faqGroups, openItemId]);
-
-  const activeGroup = faqGroups.find((group) => group.id === activeGroupId) ?? faqGroups[0];
-
   return (
-    <div className="space-y-8 pb-10 sm:space-y-12 sm:pb-20">
-      <section className="overflow-hidden rounded-[2rem] border border-indigo-100 bg-gradient-to-br from-indigo-600 via-violet-600 to-sky-500 px-5 py-8 text-white shadow-2xl shadow-indigo-200/60 sm:px-8 sm:py-10">
-        <div className="grid gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-end">
-          <div className="space-y-4">
-            <div className="inline-flex items-center gap-2 rounded-full border border-white/20 bg-white/10 px-3 py-1.5 text-xs font-black uppercase tracking-[0.24em] text-white/90">
+    <div className="space-y-6 overflow-x-hidden px-1 pb-8 sm:px-0 sm:space-y-12 sm:pb-20">
+      <section className="relative overflow-hidden rounded-[1.85rem] border border-[var(--site-border)] bg-white px-4 py-6 shadow-[0_24px_70px_-40px_rgba(53,106,246,0.35)] sm:rounded-[2rem] sm:px-8 sm:py-10">
+        <div className="absolute right-0 top-0 h-44 w-44 rounded-full bg-[radial-gradient(circle,rgba(53,106,246,0.14),transparent_68%)] blur-2xl" />
+        <div className="absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,#356AF6_0%,#6EA8FF_100%)]" />
+        <div className="grid gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-end">
+          <div className="space-y-3 sm:space-y-4">
+            <div className="ui-accent-kicker inline-flex items-center gap-2 rounded-full border border-[var(--site-border)] bg-[var(--site-primary-soft)] px-3 py-1.5 text-xs uppercase text-[var(--site-primary)]">
               <HelpCircle className="h-4 w-4" />
               FAQs
             </div>
-            <h1 className="text-3xl font-black leading-tight sm:text-5xl">
+            <h1 className="text-[1.95rem] font-black leading-[1.06] text-slate-950 sm:text-5xl sm:leading-tight">
               Quick answers for printing, uploads, pricing, and pickup
             </h1>
-            <p className="max-w-3xl text-sm leading-relaxed text-indigo-50/90 sm:text-lg">
+            <p className="max-w-3xl text-sm leading-relaxed text-slate-600 sm:text-lg">
               Find the most common questions about {APP_NAME} in grouped sections that are easy to
               browse.
             </p>
           </div>
 
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="rounded-[1.5rem] border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
-              <p className="text-xs font-black uppercase tracking-[0.22em] text-indigo-100">
+          <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
+            <div className="rounded-[1.25rem] border border-[var(--site-border)] bg-white p-3 shadow-sm shadow-blue-50 sm:rounded-[1.5rem] sm:p-4">
+              <p className="ui-accent-kicker text-[11px] uppercase text-[var(--site-primary)] sm:text-xs">
                 Black and White
               </p>
-              <p className="mt-3 text-3xl font-black">{formatCurrency(bwRate)}</p>
-              <p className="mt-1 text-sm text-indigo-50/90">per page</p>
+              <p className="ui-accent-copy mt-2 text-[2rem] leading-none text-slate-950 sm:mt-3 sm:text-3xl">
+                {formatCurrency(bwRate)}
+              </p>
+              <p className="mt-1 text-xs text-slate-500 sm:text-sm">per page</p>
             </div>
-            <div className="rounded-[1.5rem] border border-white/15 bg-white/10 p-4 backdrop-blur-sm">
-              <p className="text-xs font-black uppercase tracking-[0.22em] text-indigo-100">
+            <div className="rounded-[1.25rem] border border-[var(--site-border)] bg-white p-3 shadow-sm shadow-blue-50 sm:rounded-[1.5rem] sm:p-4">
+              <p className="ui-accent-kicker text-[11px] uppercase text-[var(--site-primary)] sm:text-xs">
                 Colored
               </p>
-              <p className="mt-3 text-3xl font-black">{formatCurrency(coloredRate)}</p>
-              <p className="mt-1 text-sm text-indigo-50/90">per page</p>
+              <p className="ui-accent-copy mt-2 text-[2rem] leading-none text-slate-950 sm:mt-3 sm:text-3xl">
+                {formatCurrency(coloredRate)}
+              </p>
+              <p className="mt-1 text-xs text-slate-500 sm:text-sm">per page</p>
             </div>
           </div>
         </div>
       </section>
 
-      <section className="grid gap-6 xl:grid-cols-[300px_minmax(0,1fr)] xl:gap-8">
-        <div className="space-y-4">
-          <div className="rounded-[1.8rem] border border-slate-200 bg-white p-5 shadow-lg shadow-slate-100">
-            <p className="text-xs font-black uppercase tracking-[0.24em] text-indigo-500">
-              Browse by group
-            </p>
-            <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-1">
-              {faqGroups.map((group) => (
-                <button
-                  key={group.id}
-                  type="button"
-                  onClick={() => {
-                    setActiveGroupId(group.id);
-                    setOpenItemId(group.items[0]?.id ?? '');
-                  }}
-                  className={`rounded-[1.3rem] border px-4 py-4 text-left transition-all ${
-                    activeGroupId === group.id
-                      ? 'border-indigo-500 bg-indigo-600 text-white shadow-lg shadow-indigo-200/80'
-                      : 'border-slate-200 bg-slate-50 text-slate-700 hover:border-indigo-200 hover:bg-indigo-50'
-                  }`}
-                >
-                  <div className="flex items-start gap-3">
-                    <div
-                      className={`flex h-11 w-11 shrink-0 items-center justify-center rounded-2xl ${
-                        activeGroupId === group.id
-                          ? 'bg-white/15 text-white'
-                          : 'bg-white text-indigo-600'
-                      }`}
+      <section className="space-y-6 sm:space-y-8">
+        {faqGroups.map((group) => (
+          <div key={group.id} className="space-y-3 sm:space-y-5">
+            <div className="rounded-[1.45rem] border border-slate-200 bg-white p-4 shadow-lg shadow-slate-100 sm:rounded-[1.8rem] sm:p-6">
+              <p className="ui-accent-kicker text-xs uppercase text-[var(--site-primary)]">
+                {group.label}
+              </p>
+              <h2 className="mt-2 text-[1.6rem] font-black leading-[1.1] text-slate-900 sm:text-3xl">
+                {group.title}
+              </h2>
+              <p className="mt-2 text-sm leading-relaxed text-slate-600 sm:text-base">
+                {group.description}
+              </p>
+            </div>
+
+            <div className="space-y-2.5 sm:space-y-3">
+              {group.items.map((item) => {
+                const isOpen = openItemId === item.id;
+
+                return (
+                  <div
+                    key={item.id}
+                    className="overflow-hidden rounded-[1.35rem] border border-slate-200 bg-white shadow-lg shadow-slate-100 sm:rounded-[1.6rem]"
+                  >
+                    <button
+                      type="button"
+                      onClick={() => setOpenItemId((current) => (current === item.id ? '' : item.id))}
+                      className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left sm:gap-4 sm:px-6 sm:py-5"
                     >
-                      <group.icon className="h-5 w-5" />
-                    </div>
-                    <div>
-                      <p className="text-sm font-black">{group.label}</p>
-                      <p
-                        className={`mt-1 text-sm leading-relaxed ${
-                          activeGroupId === group.id ? 'text-indigo-50/90' : 'text-slate-500'
+                      <div className="flex items-start gap-3">
+                        <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 sm:h-10 sm:w-10 sm:rounded-2xl">
+                          <group.icon className="h-4 w-4 sm:h-5 sm:w-5" />
+                        </div>
+                        <div>
+                          <h3 className="ui-accent-copy text-[15px] leading-snug text-slate-900 sm:text-lg">
+                            {item.question}
+                          </h3>
+                        </div>
+                      </div>
+                      <div
+                        className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition-transform sm:h-9 sm:w-9 ${
+                          isOpen ? 'rotate-180' : ''
                         }`}
                       >
-                        {group.description}
-                      </p>
-                    </div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          </div>
-        </div>
-
-        <div className="space-y-5">
-          <div className="rounded-[1.8rem] border border-slate-200 bg-white p-5 shadow-lg shadow-slate-100 sm:p-6">
-            <p className="text-xs font-black uppercase tracking-[0.24em] text-indigo-500">
-              {activeGroup.label}
-            </p>
-            <h2 className="mt-2 text-2xl font-black text-slate-900 sm:text-3xl">
-              {activeGroup.title}
-            </h2>
-            <p className="mt-2 text-sm leading-relaxed text-slate-600 sm:text-base">
-              {activeGroup.description}
-            </p>
-          </div>
-
-          <div className="space-y-3">
-            {activeGroup.items.map((item) => {
-              const isOpen = openItemId === item.id;
-
-              return (
-                <div
-                  key={item.id}
-                  className="overflow-hidden rounded-[1.6rem] border border-slate-200 bg-white shadow-lg shadow-slate-100"
-                >
-                  <button
-                    type="button"
-                    onClick={() => setOpenItemId((current) => (current === item.id ? '' : item.id))}
-                    className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left sm:px-6 sm:py-5"
-                  >
-                    <div className="flex items-start gap-3">
-                      <div className="mt-0.5 flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
-                        <activeGroup.icon className="h-5 w-5" />
+                        <ChevronDown className="h-4 w-4" />
                       </div>
-                      <div>
-                        <h3 className="text-base font-black text-slate-900 sm:text-lg">
-                          {item.question}
-                        </h3>
-                      </div>
-                    </div>
-                    <div
-                      className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition-transform ${
-                        isOpen ? 'rotate-180' : ''
-                      }`}
-                    >
-                      <ChevronDown className="h-4 w-4" />
-                    </div>
-                  </button>
+                    </button>
 
-                  <AnimatePresence initial={false}>
-                    {isOpen && (
+                    <AnimatePresence initial={false}>
+                      {isOpen && (
                       <motion.div
                         initial={{ opacity: 0, height: 0 }}
                         animate={{ opacity: 1, height: 'auto' }}
@@ -427,26 +448,27 @@ export const Faq = () => {
                         transition={{ duration: 0.2 }}
                         className="overflow-hidden"
                       >
-                        <div className="border-t border-slate-100 px-5 pb-5 pt-1 sm:px-6 sm:pb-6">
-                          <div className="space-y-3">
-                            {item.answer.map((paragraph, index) => (
-                              <p
-                                key={`${item.id}-${index}`}
-                                className="text-sm leading-relaxed text-slate-600 sm:text-base"
-                              >
-                                {paragraph}
-                              </p>
-                            ))}
+                          <div className="border-t border-slate-100 px-4 pb-4 pt-1 sm:px-6 sm:pb-6">
+                            <div className="space-y-3">
+                              {item.answer.map((paragraph, index) => (
+                                <p
+                                  key={`${item.id}-${index}`}
+                                  className="text-sm leading-relaxed text-slate-600 sm:text-base"
+                                >
+                                  {paragraph}
+                                </p>
+                              ))}
+                            </div>
                           </div>
-                        </div>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
-              );
-            })}
+                        </motion.div>
+                      )}
+                    </AnimatePresence>
+                  </div>
+                );
+              })}
+            </div>
           </div>
-        </div>
+        ))}
       </section>
     </div>
   );
