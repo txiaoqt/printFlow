@@ -7,7 +7,10 @@ import {
   FileText,
   HelpCircle,
   History,
+  LayoutDashboard,
   Printer,
+  QrCode,
+  Upload,
 } from 'lucide-react';
 import { APP_NAME } from '../constants';
 import { useApp } from '../store';
@@ -94,6 +97,49 @@ function describeFinishingPrice(option: CatalogOption) {
 
   return `${option.label}: pricing depends on the selected setup.`;
 }
+
+const workflowGuide = [
+  {
+    icon: Upload,
+    id: 'submit',
+    title: 'Submit File',
+    summary: 'Upload your file, image, link, or note so the shop can start reviewing your request.',
+    details: [
+      'Start your order by uploading the document or print source you want to submit.',
+      'SwiftPress keeps the file in the queue first, so staff can already see that a request is coming in.',
+    ],
+  },
+  {
+    icon: FileText,
+    id: 'scan',
+    title: 'Auto Scan',
+    summary: 'The system checks page count and color details before the print setup continues.',
+    details: [
+      'Supported files go through a scan step to estimate or detect the page count and color mode.',
+      'If something needs review, you can still correct it before moving forward.',
+    ],
+  },
+  {
+    icon: LayoutDashboard,
+    id: 'review',
+    title: 'Review Setup',
+    summary: 'Choose the print settings, confirm the billing summary, and review the order details.',
+    details: [
+      'After scanning, you continue to print setup where you select paper size, color mode, print side, orientation, and finishing.',
+      'You can review the billing summary before final submission so the order is clear before it reaches production.',
+    ],
+  },
+  {
+    icon: QrCode,
+    id: 'track',
+    title: 'Track and Pick Up',
+    summary: 'Submit the order, monitor its status, and claim it once the shop marks it ready.',
+    details: [
+      'After submission, use the tracking page or reference number to check the order progress.',
+      'Once the shop updates the order to ready for pickup, you can head over and claim it.',
+    ],
+  },
+] as const;
 
 export const Faq = () => {
   const { catalog } = useApp();
@@ -394,6 +440,90 @@ export const Faq = () => {
       <section className="space-y-6 sm:space-y-8">
         {faqGroups.map((group) => (
           <div key={group.id} className="space-y-3 sm:space-y-5">
+            {group.id === 'service' && (
+              <div className="overflow-hidden rounded-[1.35rem] border border-slate-200 bg-white shadow-lg shadow-slate-100 sm:rounded-[1.6rem]">
+                <button
+                  type="button"
+                  onClick={() =>
+                    setOpenItemId((current) =>
+                      current === 'service-guide-panel' ? '' : 'service-guide-panel',
+                    )
+                  }
+                  className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left sm:gap-4 sm:px-6 sm:py-5"
+                >
+                  <div className="flex items-start gap-3">
+                    <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 sm:h-10 sm:w-10 sm:rounded-2xl">
+                      <LayoutDashboard className="h-4 w-4 sm:h-5 sm:w-5" />
+                    </div>
+                    <div>
+                      <h3 className="ui-accent-copy text-[15px] leading-snug text-slate-900 sm:text-lg">
+                        How do I use {APP_NAME} from upload to pickup?
+                      </h3>
+                    </div>
+                  </div>
+                  <div
+                    className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-slate-100 text-slate-500 transition-transform sm:h-9 sm:w-9 ${
+                      openItemId === 'service-guide-panel' ? 'rotate-180' : ''
+                    }`}
+                  >
+                    <ChevronDown className="h-4 w-4" />
+                  </div>
+                </button>
+
+                <AnimatePresence initial={false}>
+                  {openItemId === 'service-guide-panel' && (
+                    <motion.div
+                      initial={{ opacity: 0, height: 0 }}
+                      animate={{ opacity: 1, height: 'auto' }}
+                      exit={{ opacity: 0, height: 0 }}
+                      transition={{ duration: 0.2 }}
+                      className="overflow-hidden"
+                    >
+                      <div className="border-t border-slate-100 px-4 pb-4 pt-4 sm:px-6 sm:pb-6">
+                        <div className="space-y-3 sm:space-y-4">
+                          {workflowGuide.map((step, index) => (
+                            <div
+                              key={step.id}
+                              className="rounded-[1.25rem] border border-[var(--site-border)] bg-[var(--site-surface)] p-4 shadow-sm shadow-slate-100 sm:rounded-[1.45rem] sm:p-5"
+                            >
+                              <div className="flex items-start gap-3">
+                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--site-primary)] text-white shadow-md shadow-blue-100">
+                                  <step.icon className="h-5 w-5" />
+                                </div>
+                                <div className="min-w-0 flex-1">
+                                  <div className="flex items-center gap-2">
+                                    <span className="ui-accent-kicker inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-[var(--site-primary-soft)] px-2 text-[11px] uppercase text-[var(--site-primary)]">
+                                      0{index + 1}
+                                    </span>
+                                    <h4 className="ui-accent-copy text-base text-slate-900 sm:text-lg">
+                                      {step.title}
+                                    </h4>
+                                  </div>
+                                  <p className="mt-3 text-sm leading-relaxed text-slate-700 sm:text-base">
+                                    {step.summary}
+                                  </p>
+                                  <div className="mt-3 space-y-2">
+                                    {step.details.map((detail) => (
+                                      <div key={detail} className="flex items-start gap-2.5">
+                                        <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--site-primary)]" />
+                                        <p className="text-sm leading-relaxed text-slate-600">
+                                          {detail}
+                                        </p>
+                                      </div>
+                                    ))}
+                                  </div>
+                                </div>
+                              </div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </motion.div>
+                  )}
+                </AnimatePresence>
+              </div>
+            )}
+
             <div className="rounded-[1.45rem] border border-slate-200 bg-white p-4 shadow-lg shadow-slate-100 sm:rounded-[1.8rem] sm:p-6">
               <p className="ui-accent-kicker text-xs uppercase text-[var(--site-primary)]">
                 {group.label}
