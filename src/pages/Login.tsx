@@ -38,19 +38,19 @@ export const Login = () => {
   };
 
   return (
-    <div className="mx-auto max-w-md px-1 py-8 sm:px-0 sm:py-20">
+    <div className="ui-interaction-page mx-auto max-w-md px-1 py-8 sm:px-0 sm:py-20">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="space-y-6 rounded-[2rem] border border-slate-100 bg-white p-5 shadow-2xl shadow-indigo-100 sm:space-y-8 sm:rounded-[2.5rem] sm:p-10"
+        className="ui-mobile-surface space-y-6 rounded-[2rem] border border-slate-100 bg-white p-5 shadow-2xl shadow-indigo-100 sm:space-y-8 sm:rounded-[2.5rem] sm:p-10"
       >
         <div className="text-center space-y-2">
           <BrandMark
             className="mx-auto mb-5 h-14 w-14 rounded-2xl sm:mb-6 sm:h-16 sm:w-16"
             iconClassName="h-7 w-7 sm:h-8 sm:w-8"
           />
-          <h2 className="ui-display text-2xl text-slate-900 sm:text-3xl">Welcome Back</h2>
-          <p className="text-sm font-medium text-slate-500 sm:text-base">
+          <h2 className="ui-section-title ui-display text-slate-900 sm:text-[2.3rem]">Welcome Back</h2>
+          <p className="ui-body-copy text-slate-500">
             Sign in as a customer or admin to continue in {APP_NAME}.
           </p>
         </div>
@@ -59,7 +59,7 @@ export const Login = () => {
           <button
             type="button"
             onClick={() => setMode('customer')}
-            className={`ui-accent-copy rounded-xl px-4 py-3 text-sm transition-colors ${
+            className={`ui-accent-copy rounded-xl px-4 py-3 text-base transition-colors ${
               mode === 'customer' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500'
             }`}
           >
@@ -68,7 +68,7 @@ export const Login = () => {
           <button
             type="button"
             onClick={() => setMode('admin')}
-            className={`ui-accent-copy rounded-xl px-4 py-3 text-sm transition-colors ${
+            className={`ui-accent-copy rounded-xl px-4 py-3 text-base transition-colors ${
               mode === 'admin' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500'
             }`}
           >
@@ -78,7 +78,7 @@ export const Login = () => {
 
         <form onSubmit={handleLogin} className="space-y-6">
           <div className="space-y-2">
-            <label className="text-sm font-bold text-slate-700">
+            <label className="ui-label-copy font-bold text-slate-700">
               {mode === 'admin' ? 'Username' : 'Email Address'}
             </label>
             <div className="relative">
@@ -99,7 +99,7 @@ export const Login = () => {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-bold text-slate-700">Password</label>
+            <label className="ui-label-copy font-bold text-slate-700">Password</label>
             <div className="relative">
               <input
                 type="password"
@@ -114,13 +114,13 @@ export const Login = () => {
           </div>
 
           {error && (
-            <div className="rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+            <div className="ui-label-copy rounded-2xl border border-red-100 bg-red-50 px-4 py-3 font-medium text-red-600">
               {error}
             </div>
           )}
 
           {appMode === 'unconfigured' && (
-            <div className="rounded-2xl border border-amber-100 bg-amber-50 px-4 py-3 text-sm font-medium text-amber-700">
+            <div className="ui-label-copy rounded-2xl border border-amber-100 bg-amber-50 px-4 py-3 font-medium text-amber-700">
               Add `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` first. The app now loads data
               only from Supabase.
             </div>
@@ -137,7 +137,7 @@ export const Login = () => {
         </form>
 
         <div className="text-center pt-4 border-t border-slate-100">
-          <p className="text-sm text-slate-500 font-medium">
+          <p className="ui-secondary-copy text-slate-500 font-medium">
             Don&apos;t have an account?{' '}
             <Link to="/register" className="ui-accent-copy text-indigo-600 hover:underline">
               Register Now
@@ -186,22 +186,22 @@ export const Register = () => {
   };
 
   return (
-    <div className="mx-auto max-w-md px-1 py-8 sm:px-0 sm:py-12">
+    <div className="ui-interaction-page mx-auto max-w-md px-1 py-8 sm:px-0 sm:py-12">
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="space-y-6 rounded-[2rem] border border-slate-100 bg-white p-5 shadow-2xl shadow-indigo-100 sm:space-y-8 sm:rounded-[2.5rem] sm:p-10"
+        className="ui-mobile-surface space-y-6 rounded-[2rem] border border-slate-100 bg-white p-5 shadow-2xl shadow-indigo-100 sm:space-y-8 sm:rounded-[2.5rem] sm:p-10"
       >
         <div className="text-center space-y-2">
-          <h2 className="ui-display text-2xl text-slate-900 sm:text-3xl">Join {APP_NAME}</h2>
-          <p className="text-sm font-medium text-slate-500 sm:text-base">
+          <h2 className="ui-section-title ui-display text-slate-900 sm:text-[2.3rem]">Join {APP_NAME}</h2>
+          <p className="ui-body-copy text-slate-500">
             Create an account to track orders easily.
           </p>
         </div>
 
         <form onSubmit={handleRegister} className="space-y-4">
           <div className="space-y-2">
-            <label className="text-sm font-bold text-slate-700">Full Name</label>
+            <label className="ui-label-copy font-bold text-slate-700">Full Name</label>
             <div className="relative">
               <input
                 type="text"
@@ -218,7 +218,7 @@ export const Register = () => {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-bold text-slate-700">Email Address</label>
+            <label className="ui-label-copy font-bold text-slate-700">Email Address</label>
             <div className="relative">
               <input
                 type="email"
@@ -235,7 +235,7 @@ export const Register = () => {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-bold text-slate-700">Contact Number</label>
+            <label className="ui-label-copy font-bold text-slate-700">Contact Number</label>
             <div className="relative">
               <input
                 type="text"
@@ -252,7 +252,7 @@ export const Register = () => {
           </div>
 
           <div className="space-y-2">
-            <label className="text-sm font-bold text-slate-700">Password</label>
+            <label className="ui-label-copy font-bold text-slate-700">Password</label>
             <div className="relative">
               <input
                 type="password"
@@ -269,13 +269,13 @@ export const Register = () => {
           </div>
 
           {error && (
-            <div className="rounded-2xl border border-red-100 bg-red-50 px-4 py-3 text-sm font-medium text-red-600">
+            <div className="ui-label-copy rounded-2xl border border-red-100 bg-red-50 px-4 py-3 font-medium text-red-600">
               {error}
             </div>
           )}
 
           {success && (
-            <div className="rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 text-sm font-medium text-emerald-700">
+            <div className="ui-label-copy rounded-2xl border border-emerald-100 bg-emerald-50 px-4 py-3 font-medium text-emerald-700">
               {success}
             </div>
           )}
@@ -291,7 +291,7 @@ export const Register = () => {
         </form>
 
         <div className="text-center pt-4 border-t border-slate-100">
-          <p className="text-sm text-slate-500 font-medium">
+          <p className="ui-secondary-copy text-slate-500 font-medium">
             Already have an account?{' '}
             <Link to="/login" className="ui-accent-copy text-indigo-600 hover:underline">
               Login Now

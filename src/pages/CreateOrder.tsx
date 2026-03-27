@@ -688,7 +688,7 @@ export const CreateOrder = () => {
   };
 
   const sectionCardClass =
-    'space-y-5 rounded-[1.5rem] border border-[var(--site-border)] bg-white p-4 shadow-[0_18px_45px_-36px_rgba(53,106,246,0.4)] sm:space-y-6 sm:rounded-3xl sm:p-6';
+    'ui-mobile-surface space-y-5 rounded-[1.5rem] border border-[var(--site-border)] bg-white p-4 shadow-[0_18px_45px_-36px_rgba(53,106,246,0.4)] sm:space-y-6 sm:rounded-3xl sm:p-6';
   const inputClass =
     'w-full rounded-xl border border-[var(--site-border)] bg-white px-4 py-3 outline-none transition focus:border-[var(--site-primary)] focus:ring-4 focus:ring-blue-100';
   const selectedOptionClass =
@@ -696,7 +696,7 @@ export const CreateOrder = () => {
   const subtleOptionClass =
     'border-[var(--site-border)] bg-white text-slate-600 hover:border-[var(--site-border-strong)] hover:bg-[var(--site-primary-soft)]';
   const softNoteClass =
-    'rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)] px-4 py-3 text-sm font-medium text-[var(--site-primary-strong)]';
+    'ui-mobile-card rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)] px-4 py-3 text-sm font-medium text-[var(--site-primary-strong)]';
   const primaryButtonClass =
     'ui-accent-copy bg-[var(--site-primary)] text-white shadow-lg shadow-blue-100 hover:bg-[var(--site-primary-strong)]';
   const secondaryButtonClass =
@@ -797,7 +797,7 @@ export const CreateOrder = () => {
               key={item.type}
               onClick={() => handleSubmissionTypeChange(item.type)}
               className={cn(
-                'flex min-h-[5.25rem] flex-col items-center justify-center gap-2 rounded-2xl border-2 p-3 text-center transition-all sm:min-h-0 sm:p-4',
+                'ui-mobile-tile flex min-h-[4.75rem] flex-col items-center justify-center gap-2 rounded-2xl border-2 p-3 text-center transition-all sm:min-h-0 sm:p-4',
                 submission.type === item.type
                   ? 'border-[var(--site-primary)] bg-[var(--site-primary-soft)] text-[var(--site-primary-strong)] shadow-sm shadow-blue-100'
                   : 'border-[var(--site-border)] text-slate-500 hover:border-[var(--site-border-strong)] hover:bg-[var(--site-primary-soft)]',
@@ -824,7 +824,7 @@ export const CreateOrder = () => {
               <label
                 htmlFor="submission-files-input"
                 className={cn(
-                  'block rounded-2xl border-2 border-dashed border-slate-200 p-6 text-center transition-colors sm:p-8',
+                  'ui-mobile-card-lg block rounded-2xl border-2 border-dashed border-slate-200 p-6 text-center transition-colors sm:p-8',
                   isUploadingFiles
                     ? 'cursor-wait opacity-70'
                     : 'cursor-pointer border-[var(--site-border)] hover:border-[var(--site-primary)] hover:bg-[var(--site-primary-soft)]/45',
@@ -856,7 +856,7 @@ export const CreateOrder = () => {
               ) : null}
 
               {submission.fileNames.length > 0 && (
-                <div className="space-y-4 rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)]/35 p-4">
+                <div className="ui-mobile-card-lg space-y-4 rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)]/35 p-4">
                   <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                     <div>
                       <p className="text-sm font-bold text-slate-900">
@@ -897,7 +897,7 @@ export const CreateOrder = () => {
                       return (
                         <div
                           key={`${fileName}-${index}`}
-                          className="flex flex-col gap-3 rounded-xl border border-white bg-white px-4 py-3 shadow-sm shadow-blue-50 sm:flex-row sm:items-center sm:justify-between"
+                          className="ui-mobile-card flex flex-col gap-3 rounded-xl border border-white bg-white px-4 py-3 shadow-sm shadow-blue-50 sm:flex-row sm:items-center sm:justify-between"
                         >
                           <div className="flex min-w-0 items-start gap-3">
                             <div className="pt-0.5">
@@ -1044,7 +1044,7 @@ export const CreateOrder = () => {
 
         {isUploadSubmission ? (
           <div className={cn('grid grid-cols-1 gap-4', hasManualUploadReview && 'md:grid-cols-[minmax(0,1fr)_220px]')}>
-            <div className="rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)]/35 px-4 py-4">
+            <div className="ui-mobile-card-lg rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)]/35 px-4 py-4">
               <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
                 Scan Stage
               </p>
@@ -1076,7 +1076,7 @@ export const CreateOrder = () => {
           </div>
         ) : (
           <div className="grid grid-cols-1 gap-4 md:grid-cols-[minmax(0,1fr)_220px]">
-            <div className="rounded-2xl border border-slate-100 bg-slate-50 px-4 py-4">
+            <div className="ui-mobile-card-lg rounded-2xl border border-slate-100 bg-slate-50 px-4 py-4">
               <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
                 Page Count
               </p>
@@ -1122,7 +1122,7 @@ export const CreateOrder = () => {
       exit={{ opacity: 0, x: 20 }}
       className="space-y-6 sm:space-y-8"
     >
-      <section className="space-y-6 rounded-[1.5rem] border border-[var(--site-border)] bg-white p-4 shadow-[0_18px_45px_-36px_rgba(53,106,246,0.4)] sm:space-y-8 sm:rounded-3xl sm:p-6">
+      <section className="ui-mobile-surface space-y-6 rounded-[1.5rem] border border-[var(--site-border)] bg-white p-4 shadow-[0_18px_45px_-36px_rgba(53,106,246,0.4)] sm:space-y-8 sm:rounded-3xl sm:p-6">
         <h3 className="flex items-center gap-2 text-lg font-bold text-slate-900 sm:text-xl">
           <Settings className="w-5 h-5 text-[var(--site-primary)]" />
           Print Configuration
@@ -1317,7 +1317,7 @@ export const CreateOrder = () => {
       exit={{ opacity: 0, x: 20 }}
       className="space-y-6 sm:space-y-8"
     >
-      <section className="space-y-6 rounded-[1.5rem] border border-[var(--site-border)] bg-white p-4 shadow-[0_18px_45px_-36px_rgba(53,106,246,0.4)] sm:space-y-8 sm:rounded-3xl sm:p-6">
+      <section className="ui-mobile-surface space-y-6 rounded-[1.5rem] border border-[var(--site-border)] bg-white p-4 shadow-[0_18px_45px_-36px_rgba(53,106,246,0.4)] sm:space-y-8 sm:rounded-3xl sm:p-6">
         <h3 className="flex items-center gap-2 text-lg font-bold text-slate-900 sm:text-xl">
           <CreditCard className="w-5 h-5 text-[var(--site-primary)]" />
           Payment Method
@@ -1374,7 +1374,7 @@ export const CreateOrder = () => {
           <motion.div
             initial={{ opacity: 0, height: 0 }}
             animate={{ opacity: 1, height: 'auto' }}
-            className="space-y-5 rounded-2xl border border-[var(--site-border)] bg-[linear-gradient(135deg,#f8fbff_0%,#eef5ff_100%)] p-4 sm:space-y-6 sm:p-6"
+            className="ui-mobile-card-lg space-y-5 rounded-2xl border border-[var(--site-border)] bg-[linear-gradient(135deg,#f8fbff_0%,#eef5ff_100%)] p-4 sm:space-y-6 sm:p-6"
           >
             <div className="flex flex-col items-center gap-5 md:flex-row md:items-center md:gap-6">
               <div className="h-28 w-28 rounded-xl bg-white p-2 shadow-sm sm:h-32 sm:w-32">
@@ -1438,7 +1438,7 @@ export const CreateOrder = () => {
         )}
 
         {isCashPayment && (
-          <div className="rounded-2xl border border-amber-100 bg-amber-50 px-4 py-4 text-sm leading-relaxed text-amber-800">
+          <div className="ui-mobile-card rounded-2xl border border-amber-100 bg-amber-50 px-4 py-4 text-sm leading-relaxed text-amber-800">
             Cash orders stay on <span className="font-bold">Pending Payment</span> until payment is
             settled. Please pay first before expecting the order to be reviewed or processed, so the
             shop does not reserve ink and paper for unpaid jobs.
@@ -1450,7 +1450,7 @@ export const CreateOrder = () => {
 
   const renderSummary = () => (
     <div className="space-y-4 sm:space-y-6">
-      <div className="rounded-[1.5rem] border border-[var(--site-border)] bg-white p-4 shadow-[0_18px_45px_-36px_rgba(53,106,246,0.4)] lg:sticky lg:top-24 sm:rounded-3xl sm:p-6">
+      <div className="ui-mobile-surface rounded-[1.5rem] border border-[var(--site-border)] bg-white p-4 shadow-[0_18px_45px_-36px_rgba(53,106,246,0.4)] lg:sticky lg:top-24 sm:rounded-3xl sm:p-6">
         <h4 className="font-bold text-slate-900 mb-6 pb-4 border-b border-slate-100">
           Billing Summary
         </h4>
@@ -1485,7 +1485,7 @@ export const CreateOrder = () => {
             </span>
           </div>
           {settings.printSideCode === 'double' && (
-            <p className="rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)] px-4 py-3 text-xs font-medium leading-relaxed text-[var(--site-primary-strong)]">
+            <p className="ui-mobile-card rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)] px-4 py-3 text-xs font-medium leading-relaxed text-[var(--site-primary-strong)]">
               Back-to-back printing uses the physical sheet count. {estimateBreakdown.pageCount}{' '}
               page{estimateBreakdown.pageCount === 1 ? '' : 's'} will print on {sheetsPerCopyLabel}{' '}
               per copy.
@@ -1514,7 +1514,7 @@ export const CreateOrder = () => {
         </div>
       </div>
 
-      <div className="flex items-start gap-3 rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)]/70 p-4">
+      <div className="ui-mobile-card flex items-start gap-3 rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)]/70 p-4">
         <Info className="mt-0.5 h-5 w-5 shrink-0 text-[var(--site-primary)]" />
         <p className="text-xs leading-relaxed text-[var(--site-primary-strong)]">
           Guest reference numbers are saved automatically on the current device for easier order
@@ -1690,7 +1690,7 @@ export const CreateOrder = () => {
             initial={{ opacity: 0, scale: 0.94, y: 18 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.98, y: 10 }}
-            className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-[1.6rem] border border-[var(--site-border)] bg-white p-4 shadow-2xl shadow-slate-900/10 max-sm:mt-3 sm:max-h-[min(50rem,calc(100dvh-2rem))] sm:rounded-[2rem] sm:p-7"
+            className="ui-mobile-surface my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-[1.6rem] border border-[var(--site-border)] bg-white p-4 shadow-2xl shadow-slate-900/10 max-sm:mt-3 sm:max-h-[min(50rem,calc(100dvh-2rem))] sm:rounded-[2rem] sm:p-7"
           >
             <div className="space-y-2">
               <p className="text-xs font-black uppercase tracking-[0.28em] text-[var(--site-primary)]">
@@ -1703,7 +1703,7 @@ export const CreateOrder = () => {
               </p>
             </div>
 
-            <div className="mt-4 rounded-[1.3rem] border border-slate-200 bg-slate-50 p-4 sm:mt-5 sm:rounded-[1.5rem]">
+            <div className="ui-mobile-card mt-4 rounded-[1.3rem] border border-slate-200 bg-slate-50 p-4 sm:mt-5 sm:rounded-[1.5rem]">
               <p className="text-sm font-bold text-slate-900">
                 {scanReview.fileNames.length} file{scanReview.fileNames.length > 1 ? 's' : ''}{' '}
                 ready for review
@@ -1715,7 +1715,7 @@ export const CreateOrder = () => {
 
             <div className="mt-4 grid gap-3 sm:mt-5 sm:gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.95fr)]">
               <div className="space-y-4">
-                <div className="rounded-[1.3rem] border border-slate-200 bg-white p-4 sm:rounded-[1.5rem]">
+                <div className="ui-mobile-card rounded-[1.3rem] border border-slate-200 bg-white p-4 sm:rounded-[1.5rem]">
                   <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                     <div>
                       <p className="text-sm font-bold text-slate-900">Page count</p>
@@ -1771,7 +1771,7 @@ export const CreateOrder = () => {
                   </div>
                 </div>
 
-                <div className="rounded-[1.3rem] border border-slate-200 bg-white p-4 sm:rounded-[1.5rem]">
+                <div className="ui-mobile-card rounded-[1.3rem] border border-slate-200 bg-white p-4 sm:rounded-[1.5rem]">
                   <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
                     <div>
                       <p className="text-sm font-bold text-slate-900">Color mode</p>
@@ -1822,7 +1822,7 @@ export const CreateOrder = () => {
                 </div>
               </div>
 
-              <div className="rounded-[1.3rem] border border-[var(--site-border)] bg-[linear-gradient(135deg,#f9fbff_0%,#eef5ff_100%)] p-4 text-slate-900 shadow-xl shadow-blue-50 sm:rounded-[1.5rem] sm:p-5">
+              <div className="ui-mobile-card rounded-[1.3rem] border border-[var(--site-border)] bg-[linear-gradient(135deg,#f9fbff_0%,#eef5ff_100%)] p-4 text-slate-900 shadow-xl shadow-blue-50 sm:rounded-[1.5rem] sm:p-5">
                 <p className="text-xs font-black uppercase tracking-[0.28em] text-[var(--site-primary)]">
                   Scan Preview
                 </p>
@@ -1893,7 +1893,7 @@ export const CreateOrder = () => {
             initial={{ opacity: 0, scale: 0.95, y: 18 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.98, y: 10 }}
-            className="my-auto flex max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl flex-col overflow-hidden overscroll-contain rounded-[1.6rem] border border-[var(--site-border)] bg-white shadow-2xl shadow-slate-900/10 max-sm:mt-3 sm:max-h-[min(52rem,calc(100dvh-2rem))] sm:rounded-[2rem]"
+            className="ui-mobile-surface my-auto flex max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl flex-col overflow-hidden overscroll-contain rounded-[1.6rem] border border-[var(--site-border)] bg-white shadow-2xl shadow-slate-900/10 max-sm:mt-3 sm:max-h-[min(52rem,calc(100dvh-2rem))] sm:rounded-[2rem]"
           >
             <div className="border-b border-slate-100 px-4 py-4 sm:px-7 sm:py-6">
               <div className="space-y-2">
@@ -1911,7 +1911,7 @@ export const CreateOrder = () => {
 
             <div className="flex-1 overflow-y-auto px-4 pb-5 pt-4 sm:px-7 sm:pb-7 sm:pt-5">
               <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-                <div className="order-1 rounded-[1.3rem] border border-[var(--site-border)] bg-[linear-gradient(135deg,#f9fbff_0%,#eef5ff_100%)] p-4 text-slate-900 shadow-xl shadow-blue-50 sm:order-2 sm:rounded-[1.6rem] sm:p-5">
+                <div className="ui-mobile-card order-1 rounded-[1.3rem] border border-[var(--site-border)] bg-[linear-gradient(135deg,#f9fbff_0%,#eef5ff_100%)] p-4 text-slate-900 shadow-xl shadow-blue-50 sm:order-2 sm:rounded-[1.6rem] sm:p-5">
                   <p className="text-xs font-black uppercase tracking-[0.28em] text-[var(--site-primary)]">
                     Billing Summary
                   </p>
@@ -1964,7 +1964,7 @@ export const CreateOrder = () => {
                   </div>
                 </div>
 
-                <div className="order-2 rounded-[1.3rem] border border-slate-200 bg-white p-3.5 sm:order-1 sm:rounded-[1.6rem] sm:p-5">
+                <div className="ui-mobile-card order-2 rounded-[1.3rem] border border-slate-200 bg-white p-3.5 sm:order-1 sm:rounded-[1.6rem] sm:p-5">
                   <p className="text-xs font-black uppercase tracking-[0.22em] text-slate-400">
                     Print Setup
                   </p>
@@ -2058,7 +2058,7 @@ export const CreateOrder = () => {
   );
 
   return (
-    <div className="mx-auto max-w-4xl px-1 sm:px-0">
+    <div className="ui-interaction-page mx-auto max-w-4xl px-1 sm:px-0">
       {renderStepIndicator()}
 
       <div

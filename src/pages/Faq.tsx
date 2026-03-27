@@ -395,8 +395,8 @@ export const Faq = () => {
   const [openItemId, setOpenItemId] = React.useState(faqGroups[0]?.items[0]?.id ?? '');
 
   return (
-    <div className="space-y-6 overflow-x-hidden px-1 pb-8 sm:px-0 sm:space-y-12 sm:pb-20">
-      <section className="relative overflow-hidden rounded-[1.85rem] border border-[var(--site-border)] bg-white px-4 py-6 shadow-[0_24px_70px_-40px_rgba(53,106,246,0.35)] sm:rounded-[2rem] sm:px-8 sm:py-10">
+    <div className="ui-text-page space-y-6 overflow-x-hidden px-1 pb-8 sm:px-0 sm:space-y-12 sm:pb-20">
+      <section className="ui-mobile-surface relative overflow-hidden rounded-[1.85rem] border border-[var(--site-border)] bg-white px-4 py-6 shadow-[0_24px_70px_-40px_rgba(53,106,246,0.35)] sm:rounded-[2rem] sm:px-8 sm:py-10">
         <div className="absolute right-0 top-0 h-44 w-44 rounded-full bg-[radial-gradient(circle,rgba(53,106,246,0.14),transparent_68%)] blur-2xl" />
         <div className="absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,#356AF6_0%,#6EA8FF_100%)]" />
         <div className="grid gap-4 sm:gap-6 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)] lg:items-end">
@@ -405,33 +405,33 @@ export const Faq = () => {
               <HelpCircle className="h-4 w-4" />
               FAQs
             </div>
-            <h1 className="text-[1.95rem] font-black leading-[1.06] text-slate-950 sm:text-5xl sm:leading-tight">
+            <h1 className="ui-page-title text-slate-950">
               Quick answers for printing, uploads, pricing, and pickup
             </h1>
-            <p className="max-w-3xl text-sm leading-relaxed text-slate-600 sm:text-lg">
+            <p className="ui-body-copy max-w-3xl text-slate-600">
               Find the most common questions about {APP_NAME} in grouped sections that are easy to
               browse.
             </p>
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-            <div className="rounded-[1.25rem] border border-[var(--site-border)] bg-white p-3 shadow-sm shadow-blue-50 sm:rounded-[1.5rem] sm:p-4">
+            <div className="ui-mobile-card rounded-[1.25rem] border border-[var(--site-border)] bg-white p-3 shadow-sm shadow-blue-50 sm:rounded-[1.5rem] sm:p-4">
               <p className="ui-accent-kicker text-[11px] uppercase text-[var(--site-primary)] sm:text-xs">
                 Black and White
               </p>
               <p className="ui-accent-copy mt-2 text-[2rem] leading-none text-slate-950 sm:mt-3 sm:text-3xl">
                 {formatCurrency(bwRate)}
               </p>
-              <p className="mt-1 text-xs text-slate-500 sm:text-sm">per page</p>
+              <p className="ui-secondary-copy mt-1 text-slate-500">per page</p>
             </div>
-            <div className="rounded-[1.25rem] border border-[var(--site-border)] bg-white p-3 shadow-sm shadow-blue-50 sm:rounded-[1.5rem] sm:p-4">
+            <div className="ui-mobile-card rounded-[1.25rem] border border-[var(--site-border)] bg-white p-3 shadow-sm shadow-blue-50 sm:rounded-[1.5rem] sm:p-4">
               <p className="ui-accent-kicker text-[11px] uppercase text-[var(--site-primary)] sm:text-xs">
                 Colored
               </p>
               <p className="ui-accent-copy mt-2 text-[2rem] leading-none text-slate-950 sm:mt-3 sm:text-3xl">
                 {formatCurrency(coloredRate)}
               </p>
-              <p className="mt-1 text-xs text-slate-500 sm:text-sm">per page</p>
+              <p className="ui-secondary-copy mt-1 text-slate-500">per page</p>
             </div>
           </div>
         </div>
@@ -441,7 +441,7 @@ export const Faq = () => {
         {faqGroups.map((group) => (
           <div key={group.id} className="space-y-3 sm:space-y-5">
             {group.id === 'service' && (
-              <div className="overflow-hidden rounded-[1.35rem] border border-slate-200 bg-white shadow-lg shadow-slate-100 sm:rounded-[1.6rem]">
+              <div className="ui-mobile-card-lg overflow-hidden rounded-[1.35rem] border border-slate-200 bg-white shadow-lg shadow-slate-100 sm:rounded-[1.6rem]">
                 <button
                   type="button"
                   onClick={() =>
@@ -456,7 +456,7 @@ export const Faq = () => {
                       <LayoutDashboard className="h-4 w-4 sm:h-5 sm:w-5" />
                     </div>
                     <div>
-                      <h3 className="ui-accent-copy text-[15px] leading-snug text-slate-900 sm:text-lg">
+                      <h3 className="ui-card-title ui-accent-copy text-slate-900">
                         How do I use {APP_NAME} from upload to pickup?
                       </h3>
                     </div>
@@ -484,7 +484,7 @@ export const Faq = () => {
                           {workflowGuide.map((step, index) => (
                             <div
                               key={step.id}
-                              className="rounded-[1.25rem] border border-[var(--site-border)] bg-[var(--site-surface)] p-4 shadow-sm shadow-slate-100 sm:rounded-[1.45rem] sm:p-5"
+                              className="ui-mobile-card rounded-[1.25rem] border border-[var(--site-border)] bg-[var(--site-surface)] p-4 shadow-sm shadow-slate-100 sm:rounded-[1.45rem] sm:p-5"
                             >
                               <div className="flex items-start gap-3">
                                 <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--site-primary)] text-white shadow-md shadow-blue-100">
@@ -495,18 +495,18 @@ export const Faq = () => {
                                     <span className="ui-accent-kicker inline-flex h-7 min-w-7 items-center justify-center rounded-full bg-[var(--site-primary-soft)] px-2 text-[11px] uppercase text-[var(--site-primary)]">
                                       0{index + 1}
                                     </span>
-                                    <h4 className="ui-accent-copy text-base text-slate-900 sm:text-lg">
+                                    <h4 className="ui-card-title ui-accent-copy text-slate-900">
                                       {step.title}
                                     </h4>
                                   </div>
-                                  <p className="mt-3 text-sm leading-relaxed text-slate-700 sm:text-base">
+                                  <p className="ui-body-copy mt-3 text-slate-700">
                                     {step.summary}
                                   </p>
                                   <div className="mt-3 space-y-2">
                                     {step.details.map((detail) => (
                                       <div key={detail} className="flex items-start gap-2.5">
                                         <span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-[var(--site-primary)]" />
-                                        <p className="text-sm leading-relaxed text-slate-600">
+                                        <p className="ui-secondary-copy text-slate-600">
                                           {detail}
                                         </p>
                                       </div>
@@ -524,14 +524,14 @@ export const Faq = () => {
               </div>
             )}
 
-            <div className="rounded-[1.45rem] border border-slate-200 bg-white p-4 shadow-lg shadow-slate-100 sm:rounded-[1.8rem] sm:p-6">
+            <div className="ui-mobile-card-lg rounded-[1.45rem] border border-slate-200 bg-white p-4 shadow-lg shadow-slate-100 sm:rounded-[1.8rem] sm:p-6">
               <p className="ui-accent-kicker text-xs uppercase text-[var(--site-primary)]">
                 {group.label}
               </p>
-              <h2 className="mt-2 text-[1.6rem] font-black leading-[1.1] text-slate-900 sm:text-3xl">
+              <h2 className="ui-section-title mt-2 text-slate-900 sm:text-[2rem]">
                 {group.title}
               </h2>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600 sm:text-base">
+              <p className="ui-body-copy mt-2 text-slate-600">
                 {group.description}
               </p>
             </div>
@@ -543,7 +543,7 @@ export const Faq = () => {
                 return (
                   <div
                     key={item.id}
-                    className="overflow-hidden rounded-[1.35rem] border border-slate-200 bg-white shadow-lg shadow-slate-100 sm:rounded-[1.6rem]"
+                    className="ui-mobile-card overflow-hidden rounded-[1.35rem] border border-slate-200 bg-white shadow-lg shadow-slate-100 sm:rounded-[1.6rem]"
                   >
                     <button
                       type="button"
@@ -555,7 +555,7 @@ export const Faq = () => {
                           <group.icon className="h-4 w-4 sm:h-5 sm:w-5" />
                         </div>
                         <div>
-                          <h3 className="ui-accent-copy text-[15px] leading-snug text-slate-900 sm:text-lg">
+                          <h3 className="ui-card-title ui-accent-copy text-slate-900">
                             {item.question}
                           </h3>
                         </div>
@@ -583,7 +583,7 @@ export const Faq = () => {
                               {item.answer.map((paragraph, index) => (
                                 <p
                                   key={`${item.id}-${index}`}
-                                  className="text-sm leading-relaxed text-slate-600 sm:text-base"
+                                  className="ui-body-copy text-slate-600"
                                 >
                                   {paragraph}
                                 </p>

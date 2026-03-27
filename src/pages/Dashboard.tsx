@@ -13,12 +13,12 @@ export const Dashboard = () => {
   const recentOrders = userOrders.filter(o => o.orderStatus === OrderStatus.COMPLETED || o.orderStatus === OrderStatus.CANCELLED).slice(0, 5);
 
   return (
-    <div className="space-y-8 px-1 pb-12 sm:px-0 sm:space-y-12 sm:pb-20">
+    <div className="ui-interaction-page space-y-8 px-1 pb-12 sm:px-0 sm:space-y-12 sm:pb-20">
       {/* Welcome Header */}
       <header className="flex flex-col justify-between gap-4 md:flex-row md:items-center md:gap-6">
         <div className="space-y-2">
           <h1 className="ui-display text-2xl text-slate-900 sm:text-3xl">Welcome back, {user?.name}!</h1>
-          <p className="text-sm font-medium text-slate-500 sm:text-base">You have {activeOrders.length} active print orders today.</p>
+          <p className="ui-body-copy text-slate-500">You have {activeOrders.length} active print orders today.</p>
         </div>
         <Link
           to="/create-order"
@@ -37,7 +37,7 @@ export const Dashboard = () => {
           { label: 'Completed', value: userOrders.filter(o => o.orderStatus === OrderStatus.COMPLETED).length, icon: CheckCircle, color: 'green' },
           { label: 'Total Spent', value: formatCurrency(userOrders.reduce((acc, o) => acc + o.estimatedTotal, 0)), icon: CreditCard, color: 'purple' },
         ].map((stat, idx) => (
-          <div key={idx} className="flex items-center gap-3 rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-sm sm:gap-6 sm:rounded-3xl sm:p-6">
+          <div key={idx} className="ui-mobile-card-lg flex items-center gap-3 rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-sm sm:gap-6 sm:rounded-3xl sm:p-6">
             <div className={cn(
               "flex h-10 w-10 items-center justify-center rounded-xl sm:h-12 sm:w-12 sm:rounded-2xl",
               stat.color === 'indigo' ? "bg-indigo-50 text-indigo-600" :
@@ -68,7 +68,7 @@ export const Dashboard = () => {
               key={order.id}
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              className="group space-y-4 rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-lg transition-all hover:border-indigo-200 sm:space-y-6 sm:rounded-[2rem] sm:p-6"
+              className="ui-mobile-card-lg group space-y-4 rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-lg transition-all hover:border-indigo-200 sm:space-y-6 sm:rounded-[2rem] sm:p-6"
             >
               <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                 <div className="space-y-1">
@@ -113,7 +113,7 @@ export const Dashboard = () => {
               </div>
             </motion.div>
           )) : (
-            <div className="col-span-full space-y-4 rounded-[1.5rem] border border-dashed border-slate-200 bg-white py-12 text-center sm:rounded-[2rem] sm:py-20">
+            <div className="ui-mobile-card-lg col-span-full space-y-4 rounded-[1.5rem] border border-dashed border-slate-200 bg-white py-12 text-center sm:rounded-[2rem] sm:py-20">
               <Printer className="mx-auto h-14 w-14 text-slate-100 sm:h-16 sm:w-16" />
               <p className="px-6 text-sm font-medium text-slate-400 sm:text-base">No active orders found. Start your first print job!</p>
             </div>

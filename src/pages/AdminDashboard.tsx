@@ -1202,7 +1202,7 @@ export const AdminDashboard = () => {
   }
 
   return (
-    <div className="space-y-6 pb-10 sm:space-y-8 sm:pb-14">
+    <div className="ui-interaction-page space-y-6 pb-10 sm:space-y-8 sm:pb-14">
       <section className="rounded-[1.75rem] border border-slate-200 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 px-4 py-5 text-white shadow-xl shadow-indigo-950/10 sm:rounded-[2rem] sm:px-8 sm:py-7">
         <div className="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
           <div className="max-w-3xl space-y-3">

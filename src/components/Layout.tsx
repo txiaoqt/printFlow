@@ -93,7 +93,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 className="h-8 w-8 transition-transform group-hover:scale-105 sm:h-10 sm:w-10"
                 iconClassName="h-4 w-4 sm:h-6 sm:w-6"
               />
-              <span className="ui-accent-copy text-base text-slate-900 sm:text-xl">
+              <span className="ui-accent-copy text-[1.125rem] text-slate-900 sm:text-[1.25rem]">
                 {APP_NAME}
               </span>
             </Link>
@@ -106,7 +106,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                     key={item.path}
                     to={item.path}
                     className={cn(
-                      'px-4 py-2 rounded-lg text-sm font-medium transition-colors flex items-center gap-2',
+                      'px-4 py-2 rounded-lg text-base font-medium transition-colors flex items-center gap-2',
                       location.pathname.startsWith(item.path) && item.path !== '/'
                         ? 'bg-[var(--site-primary-soft)] text-[var(--site-primary)]'
                       : location.pathname === item.path
@@ -124,8 +124,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               {user ? (
                 <div className="flex items-center gap-4">
                   <div className="flex flex-col items-end">
-                    <span className="text-sm font-semibold text-slate-900">{user.name}</span>
-                    <span className="text-xs text-slate-500 capitalize">
+                    <span className="ui-label-copy font-semibold text-slate-900">{user.name}</span>
+                    <span className="ui-caption-copy text-slate-500 capitalize">
                       {isAdmin ? user.username || user.role : user.role}
                     </span>
                   </div>
@@ -140,7 +140,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               ) : (
                 <Link
                   to="/login"
-                  className="ui-accent-copy flex items-center gap-2 rounded-xl bg-[var(--site-primary)] px-5 py-2 text-sm text-white shadow-md shadow-blue-100 transition-colors hover:bg-[var(--site-primary-strong)]"
+                  className="ui-accent-copy flex items-center gap-2 rounded-xl bg-[var(--site-primary)] px-5 py-2 text-base text-white shadow-md shadow-blue-100 transition-colors hover:bg-[var(--site-primary-strong)]"
                 >
                   <LogIn className="w-4 h-4" />
                   Login
@@ -243,10 +243,10 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               <p className="ui-accent-kicker text-xs uppercase text-[var(--site-primary)]">
                 Confirm Logout
               </p>
-              <h3 className="ui-display mt-2 text-xl text-slate-900">
+              <h3 className="ui-display ui-card-title mt-2 text-slate-900">
                 Are you sure you want to log out?
               </h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-500">
+              <p className="ui-secondary-copy mt-2 text-slate-500">
                 You&apos;ll need to sign in again to access your account dashboard.
               </p>
 
@@ -255,7 +255,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                   type="button"
                   onClick={() => setIsLogoutPromptOpen(false)}
                   disabled={isSigningOut}
-                  className="ui-accent-copy w-full rounded-2xl border border-slate-200 px-5 py-3 text-sm text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+                  className="ui-accent-copy w-full rounded-2xl border border-slate-200 px-5 py-3 text-base text-slate-600 transition-colors hover:border-slate-300 hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
                 >
                   Cancel
                 </button>
@@ -263,7 +263,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                   type="button"
                   onClick={() => void handleLogout()}
                   disabled={isSigningOut}
-                  className="ui-accent-copy w-full rounded-2xl bg-red-500 px-5 py-3 text-sm text-white shadow-lg shadow-red-100 transition-colors hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
+                  className="ui-accent-copy w-full rounded-2xl bg-red-500 px-5 py-3 text-base text-white shadow-lg shadow-red-100 transition-colors hover:bg-red-600 disabled:cursor-not-allowed disabled:opacity-60 sm:w-auto"
                 >
                   {isSigningOut ? 'Logging out...' : 'Log out'}
                 </button>
@@ -291,17 +291,17 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             <div className="col-span-1 md:col-span-2">
               <div className="mb-3 flex items-center gap-2 sm:mb-4">
                 <BrandMark className="h-8 w-8 rounded-lg" iconClassName="h-5 w-5" />
-                <span className="ui-accent-copy text-lg text-slate-900">{APP_NAME}</span>
+                <span className="ui-accent-copy text-[1.125rem] text-slate-900">{APP_NAME}</span>
               </div>
-              <p className="max-w-sm text-sm text-slate-500 sm:text-base">
+              <p className="ui-body-copy max-w-sm text-slate-500">
                 Cloud-based print-to-pickup for online and walk-in customers.
               </p>
             </div>
 
             {!isAdmin && (
               <div>
-                <h4 className="mb-3 font-semibold text-slate-900 sm:mb-4">Quick Links</h4>
-                <ul className="space-y-2 text-slate-500 text-sm">
+                <h4 className="ui-card-title mb-3 text-slate-900 sm:mb-4">Quick Links</h4>
+                <ul className="ui-secondary-copy space-y-2 text-slate-500">
                   {footerLinks.map((item) => (
                     <li key={item.href}>
                       <Link to={item.href} className="hover:text-[var(--site-primary)]">
@@ -314,8 +314,8 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             )}
 
             <div>
-              <h4 className="mb-3 font-semibold text-slate-900 sm:mb-4">Support</h4>
-              <ul className="space-y-2 text-slate-500 text-sm">
+              <h4 className="ui-card-title mb-3 text-slate-900 sm:mb-4">Support</h4>
+              <ul className="ui-secondary-copy space-y-2 text-slate-500">
                 <li>
                   <a href="mailto:support@swiftpress.local" className="hover:text-[var(--site-primary)]">
                     Email Support
@@ -335,7 +335,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             </div>
           </div>
 
-          <div className="mt-8 border-t border-slate-100 pt-5 text-center text-xs text-slate-400 sm:mt-10 sm:pt-6 sm:text-sm">
+          <div className="ui-caption-copy mt-8 border-t border-slate-100 pt-5 text-center text-slate-400 sm:mt-10 sm:pt-6">
             (c) 2026 {APP_NAME} Management System. All rights reserved.
           </div>
         </div>

@@ -15,6 +15,14 @@
   --site-weight-bold: 650;
   --site-weight-extrabold: 730;
   --site-weight-black: 780;
+  --site-fs-default: 1rem;
+  --site-fs-secondary: 0.875rem;
+  --site-fs-label: 1rem;
+  --site-fs-card-title: 1.125rem;
+  --site-fs-section-title: 1.75rem;
+  --site-fs-page-title: 2.125rem;
+  --site-fs-text-body: 1.0625rem;
+  --site-fs-text-secondary: 0.9375rem;
 }
 
 html {
@@ -30,6 +38,8 @@ body {
   color: var(--site-text);
   -webkit-font-smoothing: antialiased;
   text-rendering: optimizeLegibility;
+  font-size: var(--site-fs-default);
+  line-height: 1.6;
 }
 
 body,
@@ -44,6 +54,13 @@ button {
   font-family: var(--site-accent-font);
   font-weight: 600;
   letter-spacing: -0.015em;
+}
+
+input,
+select,
+textarea {
+  font-size: 16px !important;
+  line-height: 1.5;
 }
 
 .font-bold {
@@ -82,10 +99,144 @@ button {
   letter-spacing: -0.03em;
 }
 
+.ui-page-title {
+  font-size: var(--site-fs-page-title);
+  line-height: 1.06;
+}
+
+.ui-section-title {
+  font-size: var(--site-fs-section-title);
+  line-height: 1.12;
+}
+
+.ui-card-title {
+  font-size: var(--site-fs-card-title);
+  line-height: 1.28;
+}
+
+.ui-body-copy {
+  font-size: var(--site-fs-text-body);
+  line-height: 1.65;
+}
+
+.ui-secondary-copy {
+  font-size: var(--site-fs-text-secondary);
+  line-height: 1.6;
+}
+
+.ui-label-copy {
+  font-size: var(--site-fs-label);
+  line-height: 1.45;
+}
+
+.ui-caption-copy {
+  font-size: var(--site-fs-secondary);
+  line-height: 1.5;
+}
+
+.ui-interaction-page .text-xs {
+  font-size: var(--site-fs-secondary);
+  line-height: 1.5;
+}
+
+.ui-interaction-page .text-sm {
+  font-size: var(--site-fs-default);
+  line-height: 1.55;
+}
+
+.ui-interaction-page .text-base {
+  font-size: var(--site-fs-label);
+  line-height: 1.55;
+}
+
+.ui-interaction-page .text-lg {
+  font-size: 1.25rem;
+  line-height: 1.35;
+}
+
+.ui-interaction-page .text-xl {
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+
+.ui-interaction-page .text-2xl {
+  font-size: 1.875rem;
+  line-height: 1.14;
+}
+
+.ui-interaction-page .text-3xl {
+  font-size: 2.25rem;
+  line-height: 1.08;
+}
+
+.ui-interaction-page label {
+  font-size: var(--site-fs-label);
+  line-height: 1.45;
+}
+
+@media (max-width: 639px) {
+  .ui-mobile-surface {
+    border-radius: 1.5rem !important;
+    padding: 1rem !important;
+  }
+
+  .ui-mobile-card {
+    border-radius: 1.1rem !important;
+    padding: 0.875rem !important;
+  }
+
+  .ui-mobile-card-lg {
+    border-radius: 1.25rem !important;
+    padding: 1rem !important;
+  }
+
+  .ui-mobile-tile {
+    border-radius: 1rem !important;
+    padding: 0.75rem !important;
+  }
+
+  .ui-mobile-section-gap {
+    gap: 0.75rem !important;
+  }
+
+  .ui-mobile-stack-gap > * + * {
+    margin-top: 0.75rem !important;
+  }
+}
+
 h1,
 h2,
 h3,
 h4 {
   font-family: var(--site-accent-font);
   letter-spacing: -0.025em;
+}
+
+@media (min-width: 640px) {
+  :root {
+    --site-fs-default: 1.0625rem;
+    --site-fs-secondary: 0.9375rem;
+    --site-fs-label: 1.0625rem;
+    --site-fs-card-title: 1.25rem;
+    --site-fs-section-title: 2.25rem;
+    --site-fs-page-title: 2.875rem;
+    --site-fs-text-body: 1.125rem;
+    --site-fs-text-secondary: 1rem;
+  }
+
+  .ui-interaction-page .text-lg {
+    font-size: 1.375rem;
+  }
+
+  .ui-interaction-page .text-xl {
+    font-size: 1.625rem;
+  }
+
+  .ui-interaction-page .text-2xl {
+    font-size: 2.125rem;
+  }
+
+  .ui-interaction-page .text-3xl {
+    font-size: 2.5rem;
+  }
 }

@@ -66,11 +66,11 @@ export const OrderTracking = () => {
   const currentStatusIndex = foundOrder ? ORDER_STATUS_FLOW.indexOf(foundOrder.orderStatus) : -1;
 
   return (
-    <div className="mx-auto max-w-4xl space-y-8 px-1 py-4 sm:px-0 sm:space-y-12 sm:py-12">
-      <section className="space-y-6 rounded-[1.75rem] border border-[var(--site-border)] bg-white p-4 shadow-[0_24px_70px_-40px_rgba(53,106,246,0.35)] sm:space-y-8 sm:rounded-[2.5rem] sm:p-8">
+    <div className="ui-interaction-page mx-auto max-w-4xl space-y-8 px-1 py-4 sm:px-0 sm:space-y-12 sm:py-12">
+      <section className="ui-mobile-surface space-y-6 rounded-[1.75rem] border border-[var(--site-border)] bg-white p-4 shadow-[0_24px_70px_-40px_rgba(53,106,246,0.35)] sm:space-y-8 sm:rounded-[2.5rem] sm:p-8">
         <div className="space-y-2 text-center">
-          <h2 className="text-2xl font-black text-slate-900 sm:text-3xl">Track Your Order</h2>
-          <p className="text-sm font-medium text-slate-500 sm:text-base">
+          <h2 className="ui-section-title text-slate-900 sm:text-[2.3rem]">Track Your Order</h2>
+          <p className="ui-body-copy text-slate-500">
             Enter your reference number to see the latest order details from {APP_NAME}.
           </p>
         </div>
@@ -107,7 +107,7 @@ export const OrderTracking = () => {
               {guestReferences.map((reference) => (
                 <div
                   key={reference.referenceNumber}
-                  className="flex flex-col gap-3 rounded-2xl border border-slate-100 bg-slate-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
+                  className="ui-mobile-card flex flex-col gap-3 rounded-2xl border border-slate-100 bg-slate-50 px-4 py-4 sm:flex-row sm:items-center sm:justify-between"
                 >
                   <button
                     onClick={() => {
@@ -148,7 +148,7 @@ export const OrderTracking = () => {
             className="space-y-6 sm:space-y-8"
           >
             <div className="grid grid-cols-1 gap-4 sm:gap-8 md:grid-cols-3">
-              <div className="space-y-8 rounded-[1.75rem] border border-[var(--site-border)] bg-white p-4 shadow-[0_18px_45px_-36px_rgba(53,106,246,0.4)] sm:space-y-12 sm:rounded-[2.5rem] sm:p-8 md:col-span-2">
+              <div className="ui-mobile-surface space-y-8 rounded-[1.75rem] border border-[var(--site-border)] bg-white p-4 shadow-[0_18px_45px_-36px_rgba(53,106,246,0.4)] sm:space-y-12 sm:rounded-[2.5rem] sm:p-8 md:col-span-2">
                 <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between sm:gap-6">
                   <div className="space-y-1">
                     <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
@@ -269,7 +269,7 @@ export const OrderTracking = () => {
                 </div>
               </div>
 
-              <div className="space-y-6 rounded-[1.75rem] border border-[var(--site-border)] bg-white p-4 shadow-[0_18px_45px_-36px_rgba(53,106,246,0.4)] sm:space-y-8 sm:rounded-[2.5rem] sm:p-8">
+              <div className="ui-mobile-surface space-y-6 rounded-[1.75rem] border border-[var(--site-border)] bg-white p-4 shadow-[0_18px_45px_-36px_rgba(53,106,246,0.4)] sm:space-y-8 sm:rounded-[2.5rem] sm:p-8">
                 <h4 className="ui-display border-b border-slate-100 pb-4 text-slate-900">
                   Order Summary
                 </h4>

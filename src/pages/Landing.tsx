@@ -49,14 +49,14 @@ export const Landing = () => {
   const { user } = useApp();
 
   return (
-    <div className="space-y-10 px-1 pb-10 sm:px-0 sm:space-y-20 sm:pb-20">
-      <section className="relative overflow-hidden rounded-[2rem] border border-[var(--site-border)] bg-white px-4 py-6 text-slate-900 shadow-[0_24px_70px_-40px_rgba(53,106,246,0.35)] sm:rounded-[2.6rem] sm:px-8 sm:py-16 lg:px-12 lg:py-20">
+    <div className="ui-text-page space-y-10 px-1 pb-10 sm:px-0 sm:space-y-20 sm:pb-20">
+      <section className="ui-mobile-surface relative overflow-hidden rounded-[2rem] border border-[var(--site-border)] bg-white px-4 py-6 text-slate-900 shadow-[0_24px_70px_-40px_rgba(53,106,246,0.35)] sm:rounded-[2.6rem] sm:px-8 sm:py-16 lg:px-12 lg:py-20">
         <div className="absolute right-0 top-0 h-48 w-48 rounded-full bg-[radial-gradient(circle,rgba(53,106,246,0.18),transparent_68%)] blur-2xl sm:h-72 sm:w-72" />
         <div className="absolute bottom-0 left-0 h-40 w-40 rounded-full bg-[radial-gradient(circle,rgba(96,165,250,0.14),transparent_68%)] blur-2xl sm:h-64 sm:w-64" />
         <div className="absolute inset-x-0 top-0 h-1 bg-[linear-gradient(90deg,#356AF6_0%,#6EA8FF_100%)]" />
 
         <div className="relative grid gap-5 lg:grid-cols-[minmax(0,1.08fr)_minmax(0,0.92fr)] lg:items-center lg:gap-8">
-          <div className="space-y-6 sm:space-y-6">
+          <div className="space-y-5 sm:space-y-6">
             <div className="space-y-5 sm:space-y-6">
               <div className="ui-accent-kicker inline-flex items-center gap-2 rounded-full border border-[var(--site-border)] bg-[var(--site-primary-soft)] px-3 py-1.5 text-xs uppercase text-[var(--site-primary)]">
                 <Printer className="h-4 w-4" />
@@ -64,7 +64,7 @@ export const Landing = () => {
               </div>
 
               <div className="space-y-4">
-                <h1 className="max-w-3xl text-[2rem] font-black leading-[1.04] tracking-[-0.04em] text-slate-950 sm:text-5xl sm:leading-tight sm:tracking-tight lg:text-6xl">
+                <h1 className="ui-page-title max-w-3xl text-slate-950 lg:text-[3.15rem]">
                   Fast, Easy, and Organized{' '}
                   <span className="text-[var(--site-primary)]">
                   <span className="hidden sm:inline">
@@ -73,7 +73,7 @@ export const Landing = () => {
                   Print-to-Pickup
                   </span>
                 </h1>
-                <p className="max-w-2xl text-[15px] leading-relaxed text-slate-600 sm:text-lg">
+                <p className="ui-body-copy max-w-2xl text-slate-600">
                   {APP_NAME} helps print shops receive files earlier, check page and color details,
                   and keep pickup more organized.
                 </p>
@@ -107,18 +107,18 @@ export const Landing = () => {
               </div>
             </div>
 
-            <div className="space-y-3 lg:pt-2">
-              <p className="ui-accent-kicker text-[11px] uppercase text-slate-400">
+            <div className="space-y-2.5 lg:pt-2">
+              <p className="ui-accent-kicker ui-caption-copy uppercase text-slate-400">
                 Supported Formats
               </p>
               <div className="grid grid-cols-3 gap-2.5 sm:max-w-xl sm:gap-3">
                 {supportedInputs.map((type) => (
                   <div
                     key={type.label}
-                    className="rounded-2xl border border-[var(--site-border)] bg-[var(--site-surface)] px-2.5 py-3 text-center shadow-sm shadow-blue-50 sm:px-3"
+                    className="ui-mobile-tile rounded-2xl border border-[var(--site-border)] bg-[var(--site-surface)] px-2.5 py-3 text-center shadow-sm shadow-blue-50 sm:px-3"
                   >
                     <type.icon className="mx-auto h-5 w-5 text-[var(--site-primary)]" />
-                    <p className="ui-accent-copy mt-2 text-[10px] leading-tight text-slate-600 sm:text-xs">
+                    <p className="ui-accent-copy ui-caption-copy mt-2 leading-tight text-slate-600">
                       {type.label}
                     </p>
                   </div>
@@ -134,7 +134,7 @@ export const Landing = () => {
                   <p className="ui-accent-kicker text-xs uppercase text-[var(--site-primary)]">
                     Why Teams Use It
                   </p>
-                  <h2 className="ui-accent-copy mt-2 max-w-[14rem] text-xl leading-tight text-slate-950 sm:max-w-none sm:text-2xl">
+                  <h2 className="ui-section-title ui-accent-copy mt-2 max-w-[14rem] text-slate-950 sm:max-w-none">
                     A smoother path from upload to pickup
                   </h2>
                 </div>
@@ -152,7 +152,7 @@ export const Landing = () => {
                     <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-black text-[var(--site-primary)] ring-1 ring-[var(--site-border)]">
                       +
                     </span>
-                    <p className="text-sm leading-relaxed text-slate-600">{item}</p>
+                    <p className="ui-secondary-copy text-slate-600">{item}</p>
                   </div>
                 ))}
               </div>
@@ -161,26 +161,26 @@ export const Landing = () => {
         </div>
       </section>
 
-      <section className="rounded-[1.8rem] border border-[var(--site-border)] bg-white px-4 py-5 shadow-lg shadow-blue-50 lg:hidden">
+      <section className="ui-mobile-surface rounded-[1.8rem] border border-[var(--site-border)] bg-white px-4 py-5 shadow-lg shadow-blue-50 lg:hidden">
         <div className="max-w-3xl space-y-2 px-1">
           <p className="ui-accent-kicker text-xs uppercase text-[var(--site-primary)]">
             Why Teams Use It
           </p>
-          <h2 className="ui-accent-copy max-w-[16rem] text-[1.35rem] leading-[1.12] text-slate-950 sm:text-[1.6rem]">
+          <h2 className="ui-section-title ui-accent-copy max-w-[16rem] text-slate-950">
             A smoother path from upload to pickup
           </h2>
         </div>
-        <div className="mt-4 rounded-[1.55rem] border border-[var(--site-border)] bg-[linear-gradient(135deg,#f8fbff_0%,#eef5ff_100%)] p-3.5">
-          <div className="space-y-3">
+        <div className="ui-mobile-card-lg mt-4 rounded-[1.55rem] border border-[var(--site-border)] bg-[linear-gradient(135deg,#f8fbff_0%,#eef5ff_100%)] p-3.5">
+          <div className="space-y-2.5">
             {heroHighlights.map((item) => (
               <div
                 key={item}
-                className="flex items-start gap-3 rounded-[1.2rem] border border-[var(--site-border)] bg-white px-4 py-3.5 shadow-sm shadow-blue-50"
+                className="ui-mobile-card flex items-start gap-3 rounded-[1.2rem] border border-[var(--site-border)] bg-white px-4 py-3.5 shadow-sm shadow-blue-50"
               >
                 <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-black text-[var(--site-primary)] ring-1 ring-[var(--site-border)]">
                   +
                 </span>
-                <p className="text-[13px] leading-relaxed text-slate-600">{item}</p>
+                <p className="ui-secondary-copy text-slate-600">{item}</p>
               </div>
             ))}
           </div>
@@ -192,10 +192,10 @@ export const Landing = () => {
           <p className="ui-accent-kicker text-xs uppercase text-[var(--site-primary)]">
             Why Choose {APP_NAME}
           </p>
-          <h2 className="text-[1.35rem] font-black leading-[1.12] text-slate-900 sm:text-4xl">
+          <h2 className="ui-section-title text-slate-900">
             Built for people who want printing to feel easier
           </h2>
-          <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
+          <p className="ui-body-copy text-slate-600">
             Fewer manual steps, cleaner file handling, and a more organized pickup experience.
           </p>
         </div>
@@ -204,29 +204,29 @@ export const Landing = () => {
           {quickBenefits.map((item) => (
             <div
               key={item.title}
-              className="rounded-[1.6rem] border border-slate-200 bg-white p-5 shadow-lg shadow-slate-100"
+              className="ui-mobile-card-lg rounded-[1.6rem] border border-slate-200 bg-white p-5 shadow-lg shadow-slate-100"
             >
               <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
                 <item.icon className="h-6 w-6" />
               </div>
-              <h3 className="ui-accent-copy mt-4 text-lg text-slate-900">{item.title}</h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">{item.desc}</p>
+              <h3 className="ui-card-title ui-accent-copy mt-4 text-slate-900">{item.title}</h3>
+              <p className="ui-secondary-copy mt-2 text-slate-600">{item.desc}</p>
             </div>
           ))}
         </div>
       </section>
 
-      <section className="rounded-[2rem] border border-[var(--site-border)] bg-white p-6 shadow-xl shadow-blue-50 sm:p-8">
+      <section className="ui-mobile-surface rounded-[2rem] border border-[var(--site-border)] bg-white p-6 shadow-xl shadow-blue-50 sm:p-8">
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
           <div className="space-y-3">
             <div className="ui-accent-kicker inline-flex items-center gap-2 rounded-full border border-[var(--site-border)] bg-[var(--site-primary-soft)] px-3 py-1.5 text-xs uppercase text-[var(--site-primary)]">
               <CheckCircle className="h-4 w-4" />
               Learn More
             </div>
-            <h2 className="text-[1.35rem] font-black leading-[1.12] text-slate-950 sm:text-4xl">
+            <h2 className="ui-section-title text-slate-950">
               Need the full details?
             </h2>
-            <p className="max-w-2xl text-sm leading-relaxed text-slate-600 sm:text-base">
+            <p className="ui-body-copy max-w-2xl text-slate-600">
               Visit the About page for the full overview, or check the FAQs for quick answers about
               uploads, pricing, and pickup.
             </p>
@@ -235,14 +235,14 @@ export const Landing = () => {
           <div className="flex flex-col gap-3 sm:flex-row">
             <Link
               to="/about"
-              className="ui-accent-copy inline-flex items-center justify-center gap-2 rounded-2xl bg-[var(--site-primary)] px-5 py-3 text-sm text-white transition-colors hover:bg-[var(--site-primary-strong)]"
+              className="ui-accent-copy inline-flex items-center justify-center gap-2 rounded-2xl bg-[var(--site-primary)] px-5 py-3 text-base text-white transition-colors hover:bg-[var(--site-primary-strong)]"
             >
               Open About
               <ArrowRight className="h-4 w-4" />
             </Link>
             <Link
               to="/faq"
-              className="ui-accent-copy inline-flex items-center justify-center gap-2 rounded-2xl border border-[var(--site-border)] bg-white px-5 py-3 text-sm text-slate-900 transition-colors hover:border-[var(--site-border-strong)] hover:bg-[var(--site-primary-soft)]"
+              className="ui-accent-copy inline-flex items-center justify-center gap-2 rounded-2xl border border-[var(--site-border)] bg-white px-5 py-3 text-base text-slate-900 transition-colors hover:border-[var(--site-border-strong)] hover:bg-[var(--site-primary-soft)]"
             >
               Browse FAQs
             </Link>
