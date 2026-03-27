@@ -136,6 +136,8 @@ export interface PriceBreakdown {
   pageCount: number;
   printCost: number;
   printRate: number;
+  sheetCount: number;
+  totalSheetCount: number;
   copies: number;
   total: number;
 }

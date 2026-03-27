@@ -528,6 +528,13 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           )[0]
         : undefined;
 
+    const initialOrderStatus =
+      orderData.paymentStatus === PaymentStatus.PENDING_VERIFICATION
+        ? OrderStatus.PENDING_VERIFICATION
+        : orderData.paymentStatus === PaymentStatus.UNPAID
+          ? OrderStatus.PENDING_PAYMENT
+          : OrderStatus.SUBMITTED;
+
     const payload = {
       admin_notes: null,
       copies: orderData.settings.copies,
@@ -539,7 +546,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       finishing_label: orderData.settings.finishing,
       guest_device_id: orderData.userType === UserType.GUEST ? getGuestDeviceId() : null,
       notes: orderData.settings.notes || null,
-      order_status_code: ORDER_STATUS_LABEL_TO_CODE[OrderStatus.SUBMITTED],
+      order_status_code: ORDER_STATUS_LABEL_TO_CODE[initialOrderStatus],
       orientation_code: orderData.settings.orientationCode,
       orientation_label: orderData.settings.orientation,
       page_count: orderData.pageCount,

@@ -197,8 +197,8 @@ export const Faq = () => {
             id: 'pricing-double-sided',
             question: 'Does double-sided printing cost more?',
             answer: [
-              'In the current setup, double-sided printing keeps the same per-page rate as single-sided printing.',
-              'Your total still changes based on total pages and copies, but the side option itself does not add a separate multiplier right now.',
+              'Double-sided printing is billed by the sheet count instead of charging every page as a separate front page.',
+              'For example, a 10-page file printed back-to-back uses 5 sheets per copy, so the base print cost is lower than single-sided output.',
             ],
           },
           {

@@ -1,8 +1,8 @@
 import React from 'react';
 import { motion } from 'motion/react';
-import { CheckCircle, Clock, CreditCard, Download, History, Printer } from 'lucide-react';
+import { AlertCircle, CheckCircle, Clock, CreditCard, Download, History, Printer } from 'lucide-react';
 import { Link, Navigate, useLocation } from 'react-router-dom';
-import { UserType, type Order } from '../types';
+import { PaymentStatus, UserType, type Order } from '../types';
 import { formatCurrency } from '../utils';
 
 export const OrderConfirmation = () => {
@@ -12,6 +12,9 @@ export const OrderConfirmation = () => {
   if (!order) {
     return <Navigate to="/" replace />;
   }
+
+  const isAwaitingCashPayment = order.paymentStatus === PaymentStatus.UNPAID;
+  const isAwaitingReceiptVerification = order.paymentStatus === PaymentStatus.PENDING_VERIFICATION;
 
   return (
     <div className="mx-auto max-w-3xl py-6 sm:py-12">
@@ -58,6 +61,36 @@ export const OrderConfirmation = () => {
             </div>
           )}
 
+          {isAwaitingCashPayment && (
+            <div className="rounded-[1.5rem] border border-amber-100 bg-amber-50 p-5 text-sm leading-relaxed text-amber-800 sm:rounded-3xl sm:p-6">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                <div>
+                  <p className="font-bold text-amber-900">Payment is still needed</p>
+                  <p className="mt-1">
+                    This cash order will stay on pending payment and will not be reviewed or
+                    processed until payment is settled first.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          {isAwaitingReceiptVerification && (
+            <div className="rounded-[1.5rem] border border-blue-100 bg-blue-50 p-5 text-sm leading-relaxed text-blue-800 sm:rounded-3xl sm:p-6">
+              <div className="flex items-start gap-3">
+                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
+                <div>
+                  <p className="font-bold text-blue-900">Receipt sent for checking</p>
+                  <p className="mt-1">
+                    Your GCash receipt was attached. The order will move forward once the payment is
+                    verified.
+                  </p>
+                </div>
+              </div>
+            </div>
+          )}
+
           <div className="grid grid-cols-1 gap-4 rounded-[1.5rem] bg-slate-50 p-5 sm:gap-8 sm:rounded-3xl sm:p-8 md:grid-cols-3">
             <div className="flex items-center gap-4">
               <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-indigo-600 shadow-sm">
@@ -100,7 +133,11 @@ export const OrderConfirmation = () => {
                   1
                 </div>
                 <p className="text-sm leading-relaxed text-slate-600">
-                  Our staff will review your file and settings. This usually takes 5 to 10 minutes.
+                  {isAwaitingCashPayment
+                    ? 'Please pay first at the counter so the order can move out of pending payment.'
+                    : isAwaitingReceiptVerification
+                      ? 'Our staff will verify your payment receipt first before reviewing the file and settings.'
+                      : 'Our staff will review your file and settings. This usually takes 5 to 10 minutes.'}
                 </p>
               </div>
               <div className="flex items-start gap-4 rounded-2xl border border-slate-100 bg-white p-3.5 sm:p-4">
@@ -108,7 +145,11 @@ export const OrderConfirmation = () => {
                   2
                 </div>
                 <p className="text-sm leading-relaxed text-slate-600">
-                  Once approved, your order will move into the print queue automatically.
+                  {isAwaitingCashPayment
+                    ? 'Once payment is received, the shop can start reviewing and preparing your order.'
+                    : isAwaitingReceiptVerification
+                      ? 'Once payment is confirmed, your order will move into the print queue automatically.'
+                      : 'Once approved, your order will move into the print queue automatically.'}
                 </p>
               </div>
               <div className="flex items-start gap-4 rounded-2xl border border-slate-100 bg-white p-3.5 sm:p-4">

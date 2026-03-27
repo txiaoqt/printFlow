@@ -266,6 +266,7 @@ export const CreateOrder = () => {
   const [scanError, setScanError] = useState('');
   const [scanResult, setScanResult] = useState<SubmissionScanResult | null>(null);
   const [scanReview, setScanReview] = useState<ScanReviewState | null>(null);
+  const [billingReviewOpen, setBillingReviewOpen] = useState(false);
   const [storageUploadError, setStorageUploadError] = useState('');
   const [scanRequired, setScanRequired] = useState(false);
 
@@ -285,11 +286,17 @@ export const CreateOrder = () => {
     () => calculateEstimate(submission.pageCount, settings, catalog),
     [catalog, settings, submission.pageCount],
   );
+  const printRateUnitLabel = settings.printSideCode === 'double' ? 'sheet' : 'page';
+  const sheetsPerCopyLabel = `${estimateBreakdown.sheetCount} sheet${estimateBreakdown.sheetCount === 1 ? '' : 's'}`;
+  const totalSheetsLabel = `${estimateBreakdown.totalSheetCount} sheet${estimateBreakdown.totalSheetCount === 1 ? '' : 's'}`;
 
   const selectedPaymentMethod =
     catalog.paymentMethods.find((method) => method.code === paymentMethodCode) ??
     defaultPaymentMethod ??
     null;
+  const requiresPaymentProof = Boolean(selectedPaymentMethod?.isOnline);
+  const isCashPayment = Boolean(selectedPaymentMethod && !selectedPaymentMethod.isOnline);
+  const missingPaymentProof = requiresPaymentProof && !paymentProof;
   const selectedFinishingOption =
     catalog.finishingOptions.find((option) => option.code === settings.finishingCode) ?? undefined;
   const finishingEstimateNote = getFinishingEstimateNote(
@@ -586,6 +593,19 @@ export const CreateOrder = () => {
     setScanReview(null);
   };
 
+  const handleOpenBillingReview = () => {
+    setBillingReviewOpen(true);
+  };
+
+  const handleDismissBillingReview = () => {
+    setBillingReviewOpen(false);
+  };
+
+  const handleConfirmBillingReview = () => {
+    setBillingReviewOpen(false);
+    setStep(3);
+  };
+
   const handleNextStep = async () => {
     if (step === 1) {
       if (isUploadSubmission) {
@@ -609,7 +629,7 @@ export const CreateOrder = () => {
     }
 
     if (step === 2) {
-      setStep(3);
+      handleOpenBillingReview();
       return;
     }
 
@@ -621,6 +641,11 @@ export const CreateOrder = () => {
 
     if (!isCatalogReady || !selectedPaymentMethod) {
       setSubmitError('Print configuration is not available yet. Please ask the admin to finish setup.');
+      return;
+    }
+
+    if (requiresPaymentProof && !paymentProof) {
+      setSubmitError('Upload your payment receipt first before submitting this GCash order.');
       return;
     }
 
@@ -640,7 +665,7 @@ export const CreateOrder = () => {
         paymentMethodCode: selectedPaymentMethod.code,
         paymentProofFile: paymentProof || undefined,
         paymentStatus:
-          selectedPaymentMethod.code === 'gcash'
+          selectedPaymentMethod.isOnline
             ? PaymentStatus.PENDING_VERIFICATION
             : PaymentStatus.UNPAID,
         pricingBreakdown: estimateBreakdown,
@@ -1376,8 +1401,28 @@ export const CreateOrder = () => {
                   )}
                 </div>
               </div>
+              <div
+                className={cn(
+                  'rounded-xl border px-4 py-3 text-sm',
+                  paymentProof
+                    ? 'border-emerald-100 bg-emerald-50 text-emerald-700'
+                    : 'border-rose-100 bg-rose-50 text-rose-700',
+                )}
+              >
+                {paymentProof
+                  ? 'Receipt attached. Your GCash payment will be verified before the order proceeds.'
+                  : 'Upload a clear GCash receipt or screenshot first. The order cannot be submitted without proof of payment.'}
+              </div>
             </div>
           </motion.div>
+        )}
+
+        {isCashPayment && (
+          <div className="rounded-2xl border border-amber-100 bg-amber-50 px-4 py-4 text-sm leading-relaxed text-amber-800">
+            Cash orders stay on <span className="font-bold">Pending Payment</span> until payment is
+            settled. Please pay first before expecting the order to be reviewed or processed, so the
+            shop does not reserve ink and paper for unpaid jobs.
+          </div>
         )}
       </section>
     </motion.div>
@@ -1392,9 +1437,9 @@ export const CreateOrder = () => {
 
         <div className="space-y-4 mb-8">
           <div className="flex items-start justify-between gap-3 text-sm">
-            <span className="text-slate-500">{settings.colorMode || 'Print Rate'}</span>
+            <span className="text-slate-500">Print Rate</span>
             <span className="text-right font-semibold text-slate-900">
-              {formatCurrency(estimateBreakdown.printRate)} / page
+              {formatCurrency(estimateBreakdown.printRate)} / {printRateUnitLabel}
             </span>
           </div>
           <div className="flex items-start justify-between gap-3 text-sm">
@@ -1402,8 +1447,16 @@ export const CreateOrder = () => {
             <span className="text-right font-semibold text-slate-900">{estimateBreakdown.pageCount}</span>
           </div>
           <div className="flex items-start justify-between gap-3 text-sm">
+            <span className="text-slate-500">Printed Sheets</span>
+            <span className="text-right font-semibold text-slate-900">{sheetsPerCopyLabel}</span>
+          </div>
+          <div className="flex items-start justify-between gap-3 text-sm">
             <span className="text-slate-500">Copies</span>
             <span className="text-right font-semibold text-slate-900">x{estimateBreakdown.copies}</span>
+          </div>
+          <div className="flex items-start justify-between gap-3 text-sm">
+            <span className="text-slate-500">Total Sheets</span>
+            <span className="text-right font-semibold text-slate-900">{totalSheetsLabel}</span>
           </div>
           <div className="flex items-start justify-between gap-3 text-sm">
             <span className="text-slate-500">Base Print Cost</span>
@@ -1412,10 +1465,11 @@ export const CreateOrder = () => {
             </span>
           </div>
           {settings.printSideCode === 'double' && (
-            <div className="flex items-start justify-between gap-3 text-sm">
-              <span className="text-slate-500">Double-Sided Pricing</span>
-              <span className="text-right font-semibold text-slate-900">Same per-page rate</span>
-            </div>
+            <p className="rounded-2xl border border-indigo-100 bg-indigo-50 px-4 py-3 text-xs font-medium leading-relaxed text-indigo-700">
+              Back-to-back printing uses the physical sheet count. {estimateBreakdown.pageCount}{' '}
+              page{estimateBreakdown.pageCount === 1 ? '' : 's'} will print on {sheetsPerCopyLabel}{' '}
+              per copy.
+            </p>
           )}
           {estimateBreakdown.finishingFee > 0 && (
             <div className="flex items-start justify-between gap-3 text-sm">
@@ -1618,24 +1672,15 @@ export const CreateOrder = () => {
             exit={{ opacity: 0, scale: 0.98, y: 10 }}
             className="my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-2xl overflow-y-auto overscroll-contain rounded-[1.6rem] border border-white/70 bg-white p-4 shadow-2xl shadow-slate-950/15 max-sm:mt-3 sm:max-h-[min(50rem,calc(100dvh-2rem))] sm:rounded-[2rem] sm:p-7"
           >
-            <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-              <div className="space-y-2">
-                <p className="text-xs font-black uppercase tracking-[0.28em] text-indigo-500">
-                  Scan Ready
-                </p>
-                <h3 className="text-xl font-black text-slate-950 sm:text-2xl">Confirm file details</h3>
-                <p className="max-w-xl text-sm text-slate-600">
-                  We checked your upload. Review the page count and color mode below before using
-                  them in your order.
-                </p>
-              </div>
-              <button
-                type="button"
-                onClick={handleDismissScanReview}
-                className="w-full rounded-xl border border-slate-200 px-4 py-2 text-sm font-bold text-slate-600 hover:border-slate-300 hover:bg-slate-50 sm:w-auto sm:self-auto"
-              >
-                Keep editing
-              </button>
+            <div className="space-y-2">
+              <p className="text-xs font-black uppercase tracking-[0.28em] text-indigo-500">
+                Scan Ready
+              </p>
+              <h3 className="text-xl font-black text-slate-950 sm:text-2xl">Confirm file details</h3>
+              <p className="max-w-xl text-sm text-slate-600">
+                We checked your upload. Review the page count and color mode below before using
+                them in your order.
+              </p>
             </div>
 
             <div className="mt-4 rounded-[1.3rem] border border-slate-200 bg-slate-50 p-4 sm:mt-5 sm:rounded-[1.5rem]">
@@ -1799,7 +1844,7 @@ export const CreateOrder = () => {
                 onClick={handleDismissScanReview}
                 className="w-full rounded-2xl border border-slate-200 px-5 py-3 text-sm font-bold text-slate-600 hover:border-slate-300 hover:bg-slate-50 sm:w-auto"
               >
-                Review later
+                Keep editing
               </button>
               <button
                 type="button"
@@ -1808,6 +1853,183 @@ export const CreateOrder = () => {
               >
                 Proceed to stage 2
               </button>
+            </div>
+          </motion.div>
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+
+  const renderBillingReviewModal = () => (
+    <AnimatePresence>
+      {billingReviewOpen && step === 2 && (
+        <motion.div
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          className="fixed inset-0 z-[76] flex items-start justify-center overflow-y-auto bg-slate-950/45 p-3 backdrop-blur-sm sm:items-center sm:p-4"
+        >
+          <motion.div
+            initial={{ opacity: 0, scale: 0.95, y: 18 }}
+            animate={{ opacity: 1, scale: 1, y: 0 }}
+            exit={{ opacity: 0, scale: 0.98, y: 10 }}
+            className="my-auto flex max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl flex-col overflow-hidden overscroll-contain rounded-[1.6rem] border border-white/70 bg-white shadow-2xl shadow-slate-950/15 max-sm:mt-3 sm:max-h-[min(52rem,calc(100dvh-2rem))] sm:rounded-[2rem]"
+          >
+            <div className="border-b border-slate-100 px-4 py-4 sm:px-7 sm:py-6">
+              <div className="space-y-2">
+                <p className="text-xs font-black uppercase tracking-[0.28em] text-indigo-500">
+                  Review Billing
+                </p>
+                <h3 className="text-lg font-black text-slate-950 sm:text-2xl">
+                  Does this setup look right?
+                </h3>
+                <p className="max-w-2xl text-sm leading-relaxed text-slate-600">
+                  Review the print setup and estimated amount before proceeding to payment.
+                </p>
+              </div>
+            </div>
+
+            <div className="flex-1 overflow-y-auto px-4 pb-5 pt-4 sm:px-7 sm:pb-7 sm:pt-5">
+              <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
+                <div className="order-1 rounded-[1.3rem] border border-slate-200 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 p-4 text-white shadow-xl shadow-indigo-950/10 sm:order-2 sm:rounded-[1.6rem] sm:p-5">
+                  <p className="text-xs font-black uppercase tracking-[0.28em] text-indigo-200">
+                    Billing Summary
+                  </p>
+                  <p className="mt-3 text-3xl font-black text-white">
+                    {formatCurrency(estimateBreakdown.total)}
+                  </p>
+                  <p className="mt-2 text-sm leading-relaxed text-slate-300">
+                    If the amount looks correct, you can continue to the payment stage.
+                  </p>
+
+                  <div className="mt-4 space-y-2.5 text-[13px] sm:mt-5 sm:space-y-3 sm:text-sm">
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="text-slate-300">Price</span>
+                      <span className="text-right font-bold">
+                        {formatCurrency(estimateBreakdown.printRate)} / {printRateUnitLabel}
+                      </span>
+                    </div>
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="text-slate-300">Pages</span>
+                      <span className="text-right font-bold">{estimateBreakdown.pageCount}</span>
+                    </div>
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="text-slate-300">Printed Sheets</span>
+                      <span className="text-right font-bold">{sheetsPerCopyLabel}</span>
+                    </div>
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="text-slate-300">Copies</span>
+                      <span className="text-right font-bold">x{estimateBreakdown.copies}</span>
+                    </div>
+                    <div className="flex items-start justify-between gap-3">
+                      <span className="text-slate-300">Base Print Cost</span>
+                      <span className="text-right font-bold">
+                        {formatCurrency(estimateBreakdown.printCost)}
+                      </span>
+                    </div>
+                    {estimateBreakdown.finishingFee > 0 && (
+                      <div className="flex items-start justify-between gap-3">
+                        <span className="text-slate-300">{settings.finishing} Fee</span>
+                        <span className="text-right font-bold">
+                          {formatCurrency(estimateBreakdown.finishingFee)}
+                        </span>
+                      </div>
+                    )}
+                    <div className="flex items-start justify-between gap-3 border-t border-white/10 pt-3">
+                      <span className="text-slate-200">Estimated Total</span>
+                      <span className="text-right text-lg font-black text-white">
+                        {formatCurrency(estimateBreakdown.total)}
+                      </span>
+                    </div>
+                  </div>
+                </div>
+
+                <div className="order-2 rounded-[1.3rem] border border-slate-200 bg-white p-3.5 sm:order-1 sm:rounded-[1.6rem] sm:p-5">
+                  <p className="text-xs font-black uppercase tracking-[0.22em] text-slate-400">
+                    Print Setup
+                  </p>
+                  <div className="mt-3 grid grid-cols-2 gap-2 sm:mt-4 sm:gap-3">
+                    <div className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 sm:rounded-2xl sm:px-4 sm:py-3">
+                      <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400 sm:text-[11px]">
+                        Paper Size
+                      </p>
+                      <p className="mt-1 text-sm font-bold text-slate-900">{settings.paperSize}</p>
+                    </div>
+                    <div className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 sm:rounded-2xl sm:px-4 sm:py-3">
+                      <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400 sm:text-[11px]">
+                        Color
+                      </p>
+                      <p className="mt-1 text-sm font-bold text-slate-900">{settings.colorMode}</p>
+                    </div>
+                    <div className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 sm:rounded-2xl sm:px-4 sm:py-3">
+                      <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400 sm:text-[11px]">
+                        Print Side
+                      </p>
+                      <p className="mt-1 text-sm font-bold text-slate-900">{settings.printSide}</p>
+                    </div>
+                    <div className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 sm:rounded-2xl sm:px-4 sm:py-3">
+                      <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400 sm:text-[11px]">
+                        Orientation
+                      </p>
+                      <p className="mt-1 text-sm font-bold text-slate-900">{settings.orientation}</p>
+                    </div>
+                    <div className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 sm:rounded-2xl sm:px-4 sm:py-3">
+                      <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400 sm:text-[11px]">
+                        Finishing
+                      </p>
+                      <p className="mt-1 text-sm font-bold text-slate-900">
+                        {settings.finishing || 'None'}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 sm:rounded-2xl sm:px-4 sm:py-3">
+                      <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400 sm:text-[11px]">
+                        Copies
+                      </p>
+                      <p className="mt-1 text-sm font-bold text-slate-900">x{settings.copies}</p>
+                    </div>
+                    <div className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 sm:rounded-2xl sm:px-4 sm:py-3">
+                      <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400 sm:text-[11px]">
+                        Pages
+                      </p>
+                      <p className="mt-1 text-sm font-bold text-slate-900">
+                        {estimateBreakdown.pageCount}
+                      </p>
+                    </div>
+                    <div className="rounded-xl border border-slate-100 bg-slate-50 px-3 py-2.5 sm:rounded-2xl sm:px-4 sm:py-3">
+                      <p className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-400 sm:text-[11px]">
+                        Printed Sheets
+                      </p>
+                      <p className="mt-1 text-sm font-bold text-slate-900">{sheetsPerCopyLabel}</p>
+                    </div>
+                  </div>
+                  {settings.printSideCode === 'double' && (
+                    <p className="mt-3 rounded-xl border border-indigo-100 bg-indigo-50 px-3 py-2.5 text-xs leading-relaxed text-indigo-700 sm:mt-4 sm:rounded-2xl sm:px-4 sm:py-3 sm:text-sm">
+                      Double-sided printing reduces the billed sheet count.{' '}
+                      {estimateBreakdown.pageCount} page{estimateBreakdown.pageCount === 1 ? '' : 's'}{' '}
+                      will print on {sheetsPerCopyLabel} per copy.
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            <div className="border-t border-slate-100 bg-white/95 px-4 py-3 backdrop-blur-sm sm:px-7 sm:py-5">
+              <div className="grid grid-cols-2 gap-3 sm:flex sm:justify-end">
+                <button
+                  type="button"
+                  onClick={handleDismissBillingReview}
+                  className="w-full rounded-2xl border border-slate-200 px-4 py-3 text-sm font-bold text-slate-600 hover:border-slate-300 hover:bg-slate-50 sm:w-auto sm:px-5"
+                >
+                  Keep editing
+                </button>
+                <button
+                  type="button"
+                  onClick={handleConfirmBillingReview}
+                  className="w-full rounded-2xl bg-indigo-600 px-4 py-3 text-sm font-bold text-white shadow-lg shadow-indigo-200/70 hover:bg-indigo-700 sm:w-auto sm:px-5"
+                >
+                  Proceed
+                </button>
+              </div>
             </div>
           </motion.div>
         </motion.div>
@@ -1862,7 +2084,8 @@ export const CreateOrder = () => {
                     isUploadingFiles ||
                     isScanningFiles ||
                     Boolean(scanReview))) ||
-                (step === 3 && !selectedPaymentMethod) ||
+                (step === 2 && billingReviewOpen) ||
+                (step === 3 && (!selectedPaymentMethod || missingPaymentProof)) ||
                 isSubmitting
               }
               className="flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-8 py-3 font-bold text-white shadow-lg shadow-indigo-100 transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
@@ -1870,7 +2093,11 @@ export const CreateOrder = () => {
               {step === 3
                 ? isSubmitting
                   ? 'Submitting...'
+                  : missingPaymentProof
+                    ? 'Upload Receipt First'
                   : 'Submit Order'
+                : step === 2
+                  ? 'Review Before Payment'
                 : step === 1 && isUploadingFiles
                   ? 'Uploading...'
                 : step === 1 && isScanningFiles
@@ -1886,6 +2113,7 @@ export const CreateOrder = () => {
 
       {renderScanOverlay()}
       {renderScanReviewModal()}
+      {renderBillingReviewModal()}
     </div>
   );
 };

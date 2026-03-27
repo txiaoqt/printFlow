@@ -114,9 +114,10 @@ export function calculateEstimate(
   const finishing = catalog.finishingOptions.find((option) => option.code === settings.finishingCode);
 
   const printRate = resolvePrintRate(colorMode?.pricing?.perPage, paperSize?.pricing?.perPage);
-  const preMultiplier = printRate * safePages * safeCopies;
+  const sheetCount = calculateSheetCount(safePages, settings.printSideCode);
+  const totalSheetCount = sheetCount * safeCopies;
   const multiplier = printSide?.pricing?.multiplier ?? 1;
-  const printCost = roundMoney(preMultiplier * multiplier);
+  const printCost = roundMoney(printRate * totalSheetCount * multiplier);
   const finishingFee = calculateFinishingFee(finishing, settings.paperSizeCode, safePages, safeCopies);
   const total = roundMoney(printCost + finishingFee);
 
@@ -126,6 +127,8 @@ export function calculateEstimate(
     pageCount: safePages,
     printCost,
     printRate,
+    sheetCount,
+    totalSheetCount,
     total,
   };
 }
@@ -188,6 +191,14 @@ function resolvePaperSizeRate(metadata: Record<string, unknown> | undefined, pap
   }
 
   return roundMoney(fallback);
+}
+
+function calculateSheetCount(pageCount: number, printSideCode: string) {
+  if (printSideCode === 'double') {
+    return Math.max(1, Math.ceil(pageCount / 2));
+  }
+
+  return Math.max(1, pageCount);
 }
 
 function roundMoney(value: number) {
