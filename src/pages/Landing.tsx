@@ -45,7 +45,7 @@ const quickBenefits = [
   {
     icon: Upload,
     title: 'Remote uploads',
-    desc: 'Send files ahead of time instead of waiting in line just to start your order.',
+    desc: 'Send files ahead of time instead of lining up just to begin your order.',
   },
   {
     icon: Shield,
@@ -55,25 +55,7 @@ const quickBenefits = [
   {
     icon: Clock,
     title: 'Faster queue movement',
-    desc: 'Automated checks help shops review requests more quickly and stay organized.',
-  },
-];
-
-const homepageHighlights = [
-  {
-    icon: FileText,
-    title: 'Smart file scanning',
-    desc: 'SwiftPress checks page count and color details so pricing starts with stronger accuracy.',
-  },
-  {
-    icon: QrCode,
-    title: 'Walk-in friendly',
-    desc: 'Guests can still join through a lightweight QR-based flow inside the shop.',
-  },
-  {
-    icon: LayoutDashboard,
-    title: 'Shop-ready workflow',
-    desc: 'Staff get one place to review files, payments, queue progress, and release status.',
+    desc: 'Automatic checks help shops review requests more quickly and stay organized.',
   },
 ];
 
@@ -89,7 +71,7 @@ export const Landing = () => {
 
   return (
     <div className="space-y-10 pb-10 sm:space-y-20 sm:pb-20">
-      <section className="relative overflow-hidden rounded-[1.9rem] bg-gradient-to-br from-indigo-700 via-violet-600 to-fuchsia-500 px-4 py-12 text-white shadow-2xl shadow-indigo-200/60 sm:rounded-[2.6rem] sm:px-8 sm:py-20 lg:px-12 lg:py-24">
+      <section className="relative overflow-hidden rounded-[1.9rem] bg-gradient-to-br from-indigo-600 via-violet-600 to-sky-500 px-4 py-12 text-white shadow-2xl shadow-indigo-200/60 sm:rounded-[2.6rem] sm:px-8 sm:py-20 lg:px-12 lg:py-24">
         <div className="absolute right-0 top-0 -mr-20 -mt-20 h-72 w-72 rounded-full bg-white/10 blur-3xl sm:h-96 sm:w-96" />
         <div className="absolute bottom-0 left-0 -mb-20 -ml-20 h-72 w-72 rounded-full bg-indigo-950/25 blur-3xl sm:h-96 sm:w-96" />
 
@@ -106,8 +88,8 @@ export const Landing = () => {
                 Print-to-Pickup
               </h1>
               <p className="max-w-2xl text-sm leading-relaxed text-indigo-50/90 sm:text-lg">
-                {APP_NAME} helps busy print shops handle uploads, automate page and color checks,
-                reduce waiting, and move file transfers away from risky USB-based handoffs.
+                {APP_NAME} helps print shops receive files earlier, check page and color details,
+                and keep pickup more organized.
               </p>
             </div>
 
@@ -136,14 +118,14 @@ export const Landing = () => {
               )}
             </div>
 
-            <div className="grid grid-cols-1 gap-2 min-[430px]:grid-cols-3 sm:max-w-xl sm:gap-3">
+            <div className="grid grid-cols-3 gap-2 sm:max-w-xl sm:gap-3">
               {supportedInputs.map((type) => (
                 <div
                   key={type.label}
-                  className="rounded-2xl border border-white/15 bg-white/10 px-3 py-3 text-center backdrop-blur-sm"
+                  className="rounded-2xl border border-white/15 bg-white/10 px-2 py-3 text-center backdrop-blur-sm sm:px-3"
                 >
                   <type.icon className="mx-auto h-5 w-5 text-white/90" />
-                  <p className="mt-2 text-[11px] font-bold leading-tight text-white/90 sm:text-xs">
+                  <p className="mt-2 text-[10px] font-bold leading-tight text-white/90 sm:text-xs">
                     {type.label}
                   </p>
                 </div>
@@ -153,26 +135,25 @@ export const Landing = () => {
 
           <div className="rounded-[2rem] border border-white/15 bg-slate-950/20 p-4 shadow-2xl shadow-indigo-950/20 backdrop-blur-sm sm:p-6">
             <div className="rounded-[1.6rem] border border-white/10 bg-white/10 p-4 sm:p-5">
-              <div className="flex items-center justify-between">
+              <div className="flex items-start justify-between gap-4">
                 <div>
                   <p className="text-xs font-black uppercase tracking-[0.24em] text-indigo-100">
                     Why Teams Use It
                   </p>
-                  <h2 className="mt-2 text-xl font-black text-white sm:text-2xl">
-                    A cleaner print flow from upload to pickup
+                  <h2 className="mt-2 max-w-[14rem] text-xl font-black leading-tight text-white sm:max-w-none sm:text-2xl">
+                    A smoother path from upload to pickup
                   </h2>
                 </div>
-                <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-white/15 text-white">
+                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-white sm:h-12 sm:w-12">
                   <CheckCircle className="h-6 w-6" />
                 </div>
               </div>
 
               <div className="mt-5 space-y-3">
                 {[
-                  'Remote submission for online customers',
-                  'QR-based entry flow for walk-in users',
-                  'Automated page and color detection',
-                  'Queue tracking, cloud storage, and staff review',
+                  'Upload files before arriving',
+                  'Review page and color scan results',
+                  'Track progress before pickup',
                 ].map((item) => (
                   <div
                     key={item}
@@ -199,8 +180,7 @@ export const Landing = () => {
             Built for people who want printing to feel easier
           </h2>
           <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
-            The homepage keeps the story simple: fewer manual steps, better file handling, and a
-            more organized pickup experience for both customers and shop staff.
+            Fewer manual steps, cleaner file handling, and a more organized pickup experience.
           </p>
         </div>
 
@@ -305,76 +285,34 @@ export const Landing = () => {
         </div>
       </section>
 
-      <section className="grid grid-cols-1 items-start gap-8 lg:grid-cols-[minmax(0,0.95fr)_minmax(0,1.05fr)] lg:gap-10">
-        <div className="space-y-5">
-          <div className="inline-flex items-center gap-2 rounded-full bg-indigo-50 px-3 py-1.5 text-xs font-semibold text-indigo-700 sm:px-4 sm:py-2 sm:text-sm">
-            <CheckCircle className="h-4 w-4" />
-            Quick Look
+      <section className="rounded-[2rem] border border-indigo-100 bg-gradient-to-br from-indigo-600 to-violet-600 p-6 text-white shadow-xl shadow-indigo-200/70 sm:p-8">
+        <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
+          <div className="space-y-3">
+            <div className="inline-flex items-center gap-2 rounded-full border border-white/15 bg-white/10 px-3 py-1.5 text-xs font-black uppercase tracking-[0.22em] text-indigo-100">
+              <CheckCircle className="h-4 w-4" />
+              Learn More
+            </div>
+            <h2 className="text-2xl font-black sm:text-4xl">Need the full details?</h2>
+            <p className="max-w-2xl text-sm leading-relaxed text-indigo-50/90 sm:text-base">
+              Visit the About page for the full overview, or check the FAQs for quick answers about
+              uploads, pricing, and pickup.
+            </p>
           </div>
-          <h2 className="text-2xl font-black leading-tight text-slate-900 sm:text-4xl">
-            What you can do with {APP_NAME}
-          </h2>
-          <p className="text-sm leading-relaxed text-slate-600 sm:text-lg">
-            Start an order, see how the flow works, and get the key details without digging through
-            extra pages first.
-          </p>
 
-          <div className="space-y-3 rounded-[1.8rem] border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-sky-50 p-5">
-            {[
-              'Start an order in a few taps',
-              'See the workflow right away',
-              'Get the main benefits upfront',
-              'Open About for the full overview',
-            ].map((item) => (
-              <div key={item} className="flex items-start gap-3">
-                <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-xs font-black text-white">
-                  +
-                </div>
-                <p className="text-sm leading-relaxed text-slate-700">{item}</p>
-              </div>
-            ))}
-          </div>
-        </div>
-
-        <div className="grid gap-4 sm:grid-cols-2">
-          {homepageHighlights.map((item) => (
-            <div
-              key={item.title}
-              className="rounded-[1.6rem] border border-slate-200 bg-white p-5 shadow-lg shadow-slate-100"
+          <div className="flex flex-col gap-3 sm:flex-row">
+            <Link
+              to="/about"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-bold text-indigo-700 transition-colors hover:bg-indigo-50"
             >
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
-                <item.icon className="h-6 w-6" />
-              </div>
-              <h3 className="mt-4 text-base font-black text-slate-900 sm:text-lg">
-                {item.title}
-              </h3>
-              <p className="mt-2 text-sm leading-relaxed text-slate-600">{item.desc}</p>
-            </div>
-          ))}
-          <div className="rounded-[1.6rem] border border-indigo-100 bg-gradient-to-br from-indigo-600 to-violet-600 p-5 text-white shadow-xl shadow-indigo-200/70 sm:col-span-2">
-            <p className="text-xs font-black uppercase tracking-[0.22em] text-indigo-100">
-              Want to learn more?
-            </p>
-            <h3 className="mt-3 text-2xl font-black">Take a closer look at {APP_NAME}</h3>
-            <p className="mt-2 max-w-2xl text-sm leading-relaxed text-indigo-50/90">
-              The About page covers the workflow, background, and the kind of print setup
-              {` ${APP_NAME} `}is built for.
-            </p>
-            <div className="mt-5 flex flex-col gap-3 sm:flex-row">
-              <Link
-                to="/about"
-                className="inline-flex items-center justify-center gap-2 rounded-2xl bg-white px-5 py-3 text-sm font-bold text-indigo-700 transition-colors hover:bg-indigo-50"
-              >
-                Open About
-                <ArrowRight className="h-4 w-4" />
-              </Link>
-              <Link
-                to="/create-order"
-                className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-white/15"
-              >
-                Start an Order
-              </Link>
-            </div>
+              Open About
+              <ArrowRight className="h-4 w-4" />
+            </Link>
+            <Link
+              to="/faq"
+              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/20 bg-white/10 px-5 py-3 text-sm font-bold text-white transition-colors hover:bg-white/15"
+            >
+              Browse FAQs
+            </Link>
           </div>
         </div>
       </section>

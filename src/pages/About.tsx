@@ -2,9 +2,7 @@ import React from 'react';
 import {
   CheckCircle,
   Clock,
-  CreditCard,
   FileText,
-  History,
   LayoutDashboard,
   QrCode,
   Shield,
@@ -15,83 +13,68 @@ const challenges = [
   {
     icon: FileText,
     title: 'Manual pricing slows everything down',
-    desc: 'Traditional shops still inspect page counts, color density, and print setup by hand, which leads to delays and inconsistent pricing.',
+    desc: 'Many shops still check page counts, color use, and print setup by hand, which can slow service and create uneven pricing.',
   },
   {
     icon: Clock,
     title: 'Queues waste time and crowd the shop',
-    desc: 'Students and walk-in customers often stay on-site just to wait for updates, especially during midterms and finals.',
+    desc: 'Customers often stay on-site just to wait for updates, especially during busy school periods.',
   },
   {
     icon: Shield,
     title: 'USB-based transfers create security risks',
-    desc: 'Shortcut viruses, autorun malware, and corrupted files remain a real problem when removable drives are the main handoff method.',
+    desc: 'Shortcut viruses, autorun malware, and corrupted files are still a risk when removable drives are the main handoff method.',
   },
 ];
 
 const systemModules = [
   {
     icon: FileText,
-    title: 'Automated File Processing',
-    desc: 'Parses uploaded documents to identify page count and color distribution for accurate cost computation.',
+    title: 'Smart file scanning',
+    desc: 'Checks uploaded documents for page count and color details before the order moves to full print setup.',
   },
   {
     icon: QrCode,
-    title: 'Dual Customer Access',
-    desc: 'Supports both remote online users and QR-enabled walk-in customers through the same queueing flow.',
+    title: 'Flexible customer access',
+    desc: 'Supports both registered users and a lighter guest or walk-in flow without forcing everyone into the same path.',
   },
   {
     icon: Shield,
-    title: 'Secure Cloud Document Handling',
-    desc: 'Moves file transfer away from USB devices and into cloud-based storage that staff can review safely.',
+    title: 'Safer file handoff',
+    desc: 'Moves file transfer away from USB devices and into cloud-based storage that staff can review more safely.',
   },
   {
     icon: LayoutDashboard,
-    title: 'Admin Dashboard',
-    desc: 'Gives staff one workspace for queue visibility, payment review, file preview, and order status updates.',
-  },
-  {
-    icon: History,
-    title: 'Queue Tracking and Release',
-    desc: 'Lets customers monitor progress remotely while staff manage release and pickup in a more organized way.',
-  },
-  {
-    icon: CreditCard,
-    title: 'Payment Review Workflow',
-    desc: 'Customers can submit payment references and receipts for staff verification before production continues.',
+    title: 'Queue and order management',
+    desc: 'Gives staff one place to review files, verify payments, monitor progress, and update release status.',
   },
 ];
 
 const scopeHighlights = [
   {
-    title: 'Built for university-area printing shops',
-    desc: 'Designed for high-traffic shops in Sta. Mesa, Manila where academic demand spikes fast.',
+    title: 'Best for busy local print shops',
+    desc: 'Works well for shops handling frequent document jobs and repeated customer traffic, especially near schools and campuses.',
   },
   {
-    title: 'Designed for remote and walk-in customers',
-    desc: 'Registered users can submit ahead of time, while walk-ins can join through a QR-based lightweight flow.',
-  },
-  {
-    title: 'Current pilot boundaries are realistic',
-    desc: 'Payment verification stays staff-reviewed, physical printing is still triggered manually, and stable internet is required.',
+    title: 'Still practical, not overly automated',
+    desc: 'Payment review and final production checks can stay with staff, while SwiftPress handles the digital side of the workflow.',
   },
 ];
 
 export const About = () => {
   return (
     <div className="space-y-8 pb-10 sm:space-y-14 sm:pb-20">
-      <section className="rounded-[2rem] border border-slate-200 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 px-5 py-8 text-white shadow-2xl shadow-indigo-950/10 sm:px-8 sm:py-10">
+      <section className="overflow-hidden rounded-[2rem] border border-indigo-100 bg-gradient-to-br from-indigo-600 via-violet-600 to-sky-500 px-5 py-8 text-white shadow-2xl shadow-indigo-200/60 sm:px-8 sm:py-10">
         <div className="max-w-4xl space-y-4">
-          <p className="text-xs font-black uppercase tracking-[0.24em] text-indigo-200">
+          <p className="text-xs font-black uppercase tracking-[0.24em] text-indigo-100">
             About {APP_NAME}
           </p>
           <h1 className="text-3xl font-black leading-tight sm:text-5xl">
             A cloud-based print workflow built for safer, smoother pickup
           </h1>
-          <p className="max-w-3xl text-sm leading-relaxed text-slate-300 sm:text-lg">
-            {APP_NAME} is designed for busy print environments that need a more organized way to
-            accept files, review print requirements, manage queue flow, and reduce the friction that
-            comes with manual, over-the-counter processes.
+          <p className="max-w-3xl text-sm leading-relaxed text-indigo-50/90 sm:text-lg">
+            {APP_NAME} gives print shops a cleaner way to receive files, review print details,
+            manage queue flow, and prepare orders before pickup.
           </p>
         </div>
       </section>
@@ -105,8 +88,8 @@ export const About = () => {
             Focused on the print-shop bottlenecks people actually feel
           </h2>
           <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
-            {APP_NAME} addresses the issues that slow shops and frustrate customers most: manual
-            cost checking, crowded waiting areas, and unsafe file transfers in busy university zones.
+            {APP_NAME} is meant to ease the friction that shows up most often in everyday print
+            service: manual checking, crowded waiting, and risky file handoffs.
           </p>
         </div>
 
@@ -133,18 +116,18 @@ export const About = () => {
             What {APP_NAME} Handles
           </div>
           <h2 className="text-2xl font-black leading-tight text-slate-900 sm:text-4xl">
-            Submission, automation, queueing, and secure file access in one flow
+            The main parts of the workflow in one place
           </h2>
           <p className="text-sm leading-relaxed text-slate-600 sm:text-lg">
-            {APP_NAME} brings together remote uploads, automated file processing, digital queue
-            management, payment review, and secure document access for staff in one workflow.
+            Instead of splitting uploads, checking, and order monitoring across separate steps,
+            {` ${APP_NAME} `}keeps the core workflow together in one system.
           </p>
 
           <div className="space-y-3 rounded-[1.8rem] border border-indigo-100 bg-gradient-to-br from-indigo-50 via-white to-sky-50 p-5">
             {[
-              'Supports registered online users and QR-based walk-in submissions.',
-              'Automatically detects page count and color distribution to reduce pricing errors.',
-              'Organizes work through admin controls, queue visibility, and job batching support.',
+              'Customers can submit files before arriving at the shop.',
+              'Page and color checks help reduce manual back-and-forth.',
+              'Staff get a clearer view of file review, queue progress, and release status.',
             ].map((item) => (
               <div key={item} className="flex items-start gap-3">
                 <div className="mt-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-indigo-600 text-xs font-black text-white">
@@ -183,12 +166,12 @@ export const About = () => {
             Built for focused, practical print operations
           </h2>
           <p className="text-sm leading-relaxed text-slate-600 sm:text-base">
-            {APP_NAME} is designed for document submission, automated file analysis, order
-            management, and a safer cloud-first workflow for localized print operations.
+            {APP_NAME} is a good fit for shops that want a cleaner digital front for submission,
+            review, and queue handling without removing staff oversight from the process.
           </p>
         </div>
 
-        <div className="mt-6 grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
+        <div className="mt-6 grid gap-4 sm:grid-cols-2">
           {scopeHighlights.map((item, index) => (
             <div
               key={item.title}

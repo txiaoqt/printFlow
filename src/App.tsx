@@ -7,6 +7,7 @@ import { AdminDashboard } from './pages/AdminDashboard';
 import { About } from './pages/About';
 import { CreateOrder } from './pages/CreateOrder';
 import { Dashboard } from './pages/Dashboard';
+import { Faq } from './pages/Faq';
 import { GuestEntry } from './pages/GuestEntry';
 import { Landing } from './pages/Landing';
 import { Login, Register } from './pages/Login';
@@ -72,6 +73,7 @@ const AppRoutes = () => {
       <Routes>
         <Route path="/" element={<Landing />} />
         <Route path="/about" element={<About />} />
+        <Route path="/faq" element={<Faq />} />
         <Route path="/login" element={<Login />} />
         <Route path="/register" element={<Register />} />
         <Route path="/guest" element={<GuestEntry />} />

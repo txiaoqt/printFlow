@@ -1,7 +1,8 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowRight, Lock, Mail, Phone, Printer, Shield, User } from 'lucide-react';
+import { ArrowRight, Lock, Mail, Phone, Shield, User } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
+import { BrandMark } from '../components/BrandMark';
 import { APP_NAME } from '../constants';
 import { useApp } from '../store';
 import { LoginMode } from '../types';
@@ -44,9 +45,10 @@ export const Login = () => {
         className="space-y-6 rounded-[2rem] border border-slate-100 bg-white p-5 shadow-2xl shadow-indigo-100 sm:space-y-8 sm:rounded-[2.5rem] sm:p-10"
       >
         <div className="text-center space-y-2">
-          <div className="mx-auto mb-5 flex h-14 w-14 items-center justify-center rounded-2xl bg-indigo-600 text-white shadow-lg shadow-indigo-200 sm:mb-6 sm:h-16 sm:w-16">
-            <Printer className="h-7 w-7 sm:h-8 sm:w-8" />
-          </div>
+          <BrandMark
+            className="mx-auto mb-5 h-14 w-14 rounded-2xl sm:mb-6 sm:h-16 sm:w-16"
+            iconClassName="h-7 w-7 sm:h-8 sm:w-8"
+          />
           <h2 className="text-2xl font-black text-slate-900 sm:text-3xl">Welcome Back</h2>
           <p className="text-sm font-medium text-slate-500 sm:text-base">
             Sign in as a customer or admin to continue in {APP_NAME}.

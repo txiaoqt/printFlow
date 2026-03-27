@@ -2,6 +2,7 @@ import React from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   FileText,
+  HelpCircle,
   History,
   LayoutDashboard,
   LogIn,
@@ -12,6 +13,7 @@ import {
   X,
 } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { BrandMark } from './BrandMark';
 import { APP_NAME } from '../constants';
 import { useApp } from '../store';
 import { cn } from '../utils';
@@ -66,6 +68,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     : [
         { icon: Printer, name: 'Home', path: '/', show: true },
         { icon: FileText, name: 'About', path: '/about', show: true },
+        { icon: HelpCircle, name: 'FAQs', path: '/faq', show: true },
         { icon: LayoutDashboard, name: 'Dashboard', path: '/dashboard', show: !!user },
         { icon: History, name: 'Track Order', path: '/track', show: true },
       ];
@@ -75,6 +78,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     : [
         { href: '/', label: 'Home' },
         { href: '/about', label: 'About' },
+        { href: '/faq', label: 'FAQs' },
         { href: '/track', label: 'Track Order' },
         ...(!user ? [{ href: '/guest', label: 'Guest Order' }] : []),
       ];
@@ -85,9 +89,10 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
         <div className={cn('mx-auto px-4 sm:px-6 lg:px-8', isAdminPage ? 'max-w-[1680px]' : 'max-w-7xl')}>
           <div className="flex h-14 items-center justify-between sm:h-16">
             <Link to={brandPath} className="flex items-center gap-2 group">
-              <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-gradient-to-br from-indigo-500 to-sky-600 shadow-lg shadow-indigo-200 transition-transform group-hover:scale-105 sm:h-10 sm:w-10">
-                <Printer className="h-4 w-4 text-white sm:h-6 sm:w-6" />
-              </div>
+              <BrandMark
+                className="h-8 w-8 transition-transform group-hover:scale-105 sm:h-10 sm:w-10"
+                iconClassName="h-4 w-4 sm:h-6 sm:w-6"
+              />
               <span className="bg-gradient-to-r from-indigo-600 to-sky-700 bg-clip-text text-base font-bold text-transparent sm:text-xl">
                 {APP_NAME}
               </span>
@@ -285,9 +290,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
           <div className="grid grid-cols-1 gap-6 md:grid-cols-4 md:gap-8">
             <div className="col-span-1 md:col-span-2">
               <div className="mb-3 flex items-center gap-2 sm:mb-4">
-                <div className="flex h-8 w-8 items-center justify-center rounded-lg bg-indigo-600">
-                  <Printer className="text-white w-5 h-5" />
-                </div>
+                <BrandMark className="h-8 w-8 rounded-lg" iconClassName="h-5 w-5" />
                 <span className="text-lg font-bold text-slate-900">{APP_NAME}</span>
               </div>
               <p className="max-w-sm text-sm text-slate-500 sm:text-base">
