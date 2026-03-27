@@ -65,6 +65,12 @@ const supportedInputs = [
   { icon: LinkIcon, label: 'Cloud Links' },
 ];
 
+const heroHighlights = [
+  'Upload files before arriving',
+  'Review page and color scan results',
+  'Track progress before pickup',
+];
+
 export const Landing = () => {
   const { user } = useApp();
   const [activeStep, setActiveStep] = React.useState<number | null>(0);
@@ -133,7 +139,7 @@ export const Landing = () => {
             </div>
           </div>
 
-          <div className="rounded-[2rem] border border-white/15 bg-slate-950/20 p-4 shadow-2xl shadow-indigo-950/20 backdrop-blur-sm sm:p-6">
+          <div className="hidden rounded-[2rem] border border-white/15 bg-slate-950/20 p-4 shadow-2xl shadow-indigo-950/20 backdrop-blur-sm lg:block sm:p-6">
             <div className="rounded-[1.6rem] border border-white/10 bg-white/10 p-4 sm:p-5">
               <div className="flex items-start justify-between gap-4">
                 <div>
@@ -150,11 +156,7 @@ export const Landing = () => {
               </div>
 
               <div className="mt-5 space-y-3">
-                {[
-                  'Upload files before arriving',
-                  'Review page and color scan results',
-                  'Track progress before pickup',
-                ].map((item) => (
+                {heroHighlights.map((item) => (
                   <div
                     key={item}
                     className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/10 px-4 py-3"
@@ -166,6 +168,40 @@ export const Landing = () => {
                   </div>
                 ))}
               </div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section className="lg:hidden">
+        <div className="rounded-[1.7rem] border border-indigo-100 bg-gradient-to-br from-indigo-600 via-violet-600 to-sky-500 p-4 text-white shadow-xl shadow-indigo-200/60">
+          <div className="rounded-[1.35rem] border border-white/10 bg-slate-950/18 p-4 backdrop-blur-sm">
+            <div className="flex items-start justify-between gap-4">
+              <div>
+                <p className="text-xs font-black uppercase tracking-[0.24em] text-indigo-100">
+                  Why Teams Use It
+                </p>
+                <h2 className="mt-2 max-w-[14rem] text-2xl font-black leading-tight text-white">
+                  A smoother path from upload to pickup
+                </h2>
+              </div>
+              <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-white/15 text-white">
+                <CheckCircle className="h-6 w-6" />
+              </div>
+            </div>
+
+            <div className="mt-5 space-y-3">
+              {heroHighlights.map((item) => (
+                <div
+                  key={item}
+                  className="flex items-start gap-3 rounded-2xl border border-white/10 bg-white/10 px-4 py-3"
+                >
+                  <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white/15 text-xs font-black text-white">
+                    +
+                  </span>
+                  <p className="text-sm leading-relaxed text-indigo-50/90">{item}</p>
+                </div>
+              ))}
             </div>
           </div>
         </div>
