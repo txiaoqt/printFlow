@@ -136,8 +136,10 @@ export async function scanStoredSubmissionFiles(
       body: JSON.stringify({
         storedFiles: uncachedFiles.map(({ file }) => ({
           bucket: file.bucket,
+          lastModified: file.lastModified,
           name: file.name,
           path: file.path,
+          size: file.size,
         })),
       }),
       headers: {

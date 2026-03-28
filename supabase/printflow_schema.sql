@@ -208,6 +208,22 @@ create table if not exists public.admin_audit_logs (
   created_at timestamptz not null default timezone('utc', now())
 );
 
+create table if not exists public.file_scan_cache (
+  id uuid primary key default gen_random_uuid(),
+  cache_key text not null unique,
+  storage_bucket text not null,
+  storage_path text not null,
+  file_name text not null,
+  file_size bigint,
+  last_modified bigint,
+  scan_result jsonb not null,
+  created_at timestamptz not null default timezone('utc', now()),
+  updated_at timestamptz not null default timezone('utc', now())
+);
+
+create index if not exists file_scan_cache_storage_lookup_idx
+on public.file_scan_cache (storage_bucket, storage_path);
+
 create or replace function public.current_profile_id()
 returns uuid
 language sql
@@ -886,6 +902,11 @@ create trigger set_payments_updated_at
 before update on public.payments
 for each row execute function public.set_updated_at();
 
+drop trigger if exists set_file_scan_cache_updated_at on public.file_scan_cache;
+create trigger set_file_scan_cache_updated_at
+before update on public.file_scan_cache
+for each row execute function public.set_updated_at();
+
 drop trigger if exists before_insert_print_order_trigger on public.print_orders;
 create trigger before_insert_print_order_trigger
 before insert on public.print_orders
@@ -959,6 +980,7 @@ alter table public.order_status_history enable row level security;
 alter table public.payments enable row level security;
 alter table public.notifications enable row level security;
 alter table public.admin_audit_logs enable row level security;
+alter table public.file_scan_cache enable row level security;
 
 drop policy if exists "branches are viewable by everyone" on public.branches;
 create policy "branches are viewable by everyone"
@@ -1703,3 +1725,4 @@ grant insert, update, delete on public.print_option_groups to authenticated;
 grant insert, update, delete on public.print_option_values to authenticated;
 grant insert, update, delete on public.payment_methods to authenticated;
 grant insert, update, delete on public.order_status_catalog to authenticated;
+grant select, insert, update on public.file_scan_cache to service_role;

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import io
+import hashlib
 import json
 import math
 import os
@@ -12,6 +13,7 @@ import tempfile
 import time
 import uuid
 import zipfile
+from concurrent.futures import ThreadPoolExecutor
 from dataclasses import dataclass
 from email.parser import BytesParser
 from email.policy import default
@@ -156,6 +158,10 @@ class ScanInput:
     file_name: str
     data: bytes | None = None
     warning: str | None = None
+    storage_bucket: str | None = None
+    storage_path: str | None = None
+    storage_size: int | None = None
+    storage_last_modified: int | None = None
 
 
 class AccurateWordScanError(RuntimeError):
@@ -180,7 +186,12 @@ class handler(BaseHTTPRequestHandler):
             return
 
         try:
-            file_results = [scan_scan_input(file) for file in files]
+            if len(files) == 1:
+                file_results = [scan_scan_input(files[0])]
+            else:
+                worker_count = min(len(files), max(2, min((os.cpu_count() or 2) * 2, 6)))
+                with ThreadPoolExecutor(max_workers=worker_count, thread_name_prefix="scan-upload") as executor:
+                    file_results = list(executor.map(scan_scan_input, files))
         except AccurateWordScanError as error:
             self.respond(500, {"error": str(error)})
             return
@@ -273,41 +284,60 @@ def parse_json_storage_files(request: BaseHTTPRequestHandler) -> list[ScanInput]
         if not isinstance(file_name, str) or not isinstance(bucket, str) or not isinstance(path, str):
             continue
 
-        try:
-            files.append(
-                ScanInput(
-                    file_name=file_name,
-                    data=download_supabase_storage_file(bucket, path),
-                )
+        storage_size = entry.get("size")
+        storage_last_modified = entry.get("lastModified")
+        files.append(
+            ScanInput(
+                file_name=file_name,
+                storage_bucket=bucket,
+                storage_path=path,
+                storage_size=storage_size if isinstance(storage_size, int) else None,
+                storage_last_modified=(
+                    storage_last_modified if isinstance(storage_last_modified, int) else None
+                ),
             )
-        except RuntimeError as exc:
-            debug_log(
-                "[scan_upload] storage-backed file will use manual review "
-                f"file={file_name!r} error={exc!r}"
-            )
-            files.append(ScanInput(file_name=file_name, warning=str(exc)))
+        )
 
     return files
 
 
 def scan_scan_input(file: ScanInput) -> dict:
-    if file.data is None:
+    cached_result = None
+    if is_storage_backed_input(file):
+        cached_result = load_storage_scan_cache(file)
+        if cached_result is not None:
+            return merge_result_warning(cached_result, file.warning)
+
+    data = file.data
+    if data is None and is_storage_backed_input(file):
+        try:
+            data = download_supabase_storage_file(file.storage_bucket or "", file.storage_path or "")
+        except RuntimeError as exc:
+            debug_log(
+                "[scan_upload] storage-backed file will use manual review "
+                f"file={file.file_name!r} error={exc!r}"
+            )
+            return create_manual_review_result(
+                file.file_name,
+                file.warning or str(exc),
+            )
+
+    if data is None:
         return create_manual_review_result(
             file.file_name,
             file.warning or "The file could not be downloaded from storage for scanning.",
         )
 
-    result = scan_file(file.file_name, file.data)
+    result = scan_file(file.file_name, data)
+    if is_storage_backed_input(file):
+        store_storage_scan_cache(file, result)
     if file.warning:
-        warnings = list(result.get("warnings", []))
-        warnings.append(file.warning)
-        result["warnings"] = warnings
+        result = merge_result_warning(result, file.warning)
     return result
 
 
 def download_supabase_storage_file(bucket: str, path: str) -> bytes:
-    supabase_url = (os.getenv("SUPABASE_URL") or os.getenv("VITE_SUPABASE_URL") or "").strip().rstrip("/")
-    service_role_key = (os.getenv("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
+    supabase_url, service_role_key = get_supabase_storage_credentials()
     debug_log(
         "[scan_upload] storage download start "
         f"bucket={bucket!r} path={path!r} has_url={bool(supabase_url)} has_service_role={bool(service_role_key)}"
@@ -357,6 +387,152 @@ def download_supabase_storage_file(bucket: str, path: str) -> bytes:
         raise RuntimeError(
             f"Unexpected storage download failure for {Path(path).name}: {exc}"
         ) from exc
+
+
+def get_supabase_storage_credentials() -> tuple[str, str]:
+    supabase_url = (os.getenv("SUPABASE_URL") or os.getenv("VITE_SUPABASE_URL") or "").strip().rstrip("/")
+    service_role_key = (os.getenv("SUPABASE_SERVICE_ROLE_KEY") or "").strip()
+    return supabase_url, service_role_key
+
+
+def is_storage_backed_input(file: ScanInput) -> bool:
+    return bool(file.storage_bucket and file.storage_path)
+
+
+def build_storage_cache_key(file: ScanInput) -> str | None:
+    if not is_storage_backed_input(file):
+        return None
+
+    identity = {
+        "bucket": file.storage_bucket,
+        "lastModified": file.storage_last_modified,
+        "path": file.storage_path,
+        "size": file.storage_size,
+    }
+    raw_identity = json.dumps(identity, sort_keys=True, separators=(",", ":"), ensure_ascii=False)
+    return hashlib.sha256(raw_identity.encode("utf-8")).hexdigest()
+
+
+def load_storage_scan_cache(file: ScanInput) -> dict | None:
+    cache_key = build_storage_cache_key(file)
+    if not cache_key:
+        return None
+
+    supabase_url, service_role_key = get_supabase_storage_credentials()
+    if not supabase_url or not service_role_key:
+        return None
+
+    request = Request(
+        f"{supabase_url}/rest/v1/file_scan_cache?cache_key=eq.{quote(cache_key, safe='')}&select=scan_result",
+        headers={
+            "Authorization": f"Bearer {service_role_key}",
+            "apikey": service_role_key,
+        },
+    )
+
+    try:
+        with urlopen(request, timeout=20) as response:
+            raw_body = response.read()
+    except HTTPError as exc:
+        if exc.code == 404:
+            return None
+        debug_log(
+            "[scan_upload] storage scan cache lookup http error "
+            f"file={file.file_name!r} status={exc.code} error={exc!r}"
+        )
+        return None
+    except URLError as exc:
+        debug_log(
+            "[scan_upload] storage scan cache lookup url error "
+            f"file={file.file_name!r} error={exc!r}"
+        )
+        return None
+    except Exception as exc:
+        debug_log(
+            "[scan_upload] storage scan cache lookup unexpected error "
+            f"file={file.file_name!r} error={exc!r}"
+        )
+        return None
+
+    if not raw_body:
+        return None
+
+    try:
+        payload = json.loads(raw_body.decode("utf-8"))
+    except json.JSONDecodeError:
+        return None
+
+    rows = payload if isinstance(payload, list) else [payload]
+    for row in rows:
+        if not isinstance(row, dict):
+            continue
+        scan_result = row.get("scan_result")
+        if isinstance(scan_result, dict):
+            debug_log(f"[scan_upload] storage scan cache hit file={file.file_name!r}")
+            return scan_result
+    return None
+
+
+def store_storage_scan_cache(file: ScanInput, result: dict) -> None:
+    if not is_cacheable_scan_result(result):
+        return
+
+    cache_key = build_storage_cache_key(file)
+    if not cache_key:
+        return
+
+    supabase_url, service_role_key = get_supabase_storage_credentials()
+    if not supabase_url or not service_role_key:
+        return
+
+    payload = {
+        "cache_key": cache_key,
+        "storage_bucket": file.storage_bucket,
+        "storage_path": file.storage_path,
+        "file_name": file.file_name,
+        "file_size": file.storage_size,
+        "last_modified": file.storage_last_modified,
+        "scan_result": result,
+    }
+    request = Request(
+        f"{supabase_url}/rest/v1/file_scan_cache?on_conflict=cache_key",
+        data=json.dumps([payload]).encode("utf-8"),
+        headers={
+            "Authorization": f"Bearer {service_role_key}",
+            "apikey": service_role_key,
+            "Content-Type": "application/json",
+            "Prefer": "resolution=merge-duplicates,return=minimal",
+        },
+        method="POST",
+    )
+
+    try:
+        with urlopen(request, timeout=20) as response:
+            response.read()
+        debug_log(f"[scan_upload] storage scan cache stored file={file.file_name!r}")
+    except Exception as exc:
+        debug_log(
+            "[scan_upload] storage scan cache write failed "
+            f"file={file.file_name!r} error={exc!r}"
+        )
+
+
+def is_cacheable_scan_result(result: dict) -> bool:
+    return (
+        result.get("colorStatus") != "unavailable"
+        and result.get("pageCountStatus") != "unavailable"
+    )
+
+
+def merge_result_warning(result: dict, warning: str | None) -> dict:
+    if not warning:
+        return result
+
+    merged = dict(result)
+    warnings = list(merged.get("warnings", []))
+    warnings.append(warning)
+    merged["warnings"] = warnings
+    return merged
 
 
 def build_submission_result(file_results: list[dict]) -> dict:
@@ -445,6 +621,19 @@ def create_manual_review_result(file_name: str, warning: str | None = None) -> d
 
 
 def scan_pdf(file_name: str, data: bytes) -> dict:
+    source = data.decode("latin1", errors="ignore").replace("\x00", "")
+    page_count = count_pdf_pages(source)
+    color_mode = detect_pdf_color_mode(source)
+
+    if isinstance(page_count, int) and color_mode in {"colored", "bw"}:
+        return {
+            "colorModeCode": color_mode,
+            "colorStatus": "ready",
+            "fileName": file_name,
+            "pageCount": page_count,
+            "pageCountStatus": "ready",
+        }
+
     if fitz is not None:
         try:
             result = analyze_pdf_bytes(
@@ -454,12 +643,8 @@ def scan_pdf(file_name: str, data: bytes) -> dict:
                 expected_page_count=None,
             )
             return build_result_payload(file_name, result)
-        except Exception:
-            pass
-
-    source = data.decode("latin1", errors="ignore").replace("\x00", "")
-    page_count = count_pdf_pages(source)
-    color_mode = detect_pdf_color_mode(source)
+        except Exception as exc:
+            debug_log(f"[scan_upload] PDF exact scan fallback failed file={file_name!r} error={exc!r}")
 
     return {
         "colorModeCode": color_mode,
@@ -492,37 +677,56 @@ def scan_docx(file_name: str, data: bytes) -> dict:
     )
 
     if os.getenv("VERCEL"):
-        if has_adobe_pdf_services_credentials():
-            try:
-                result = scan_word_document(file_name, data, allow_local_renderer=False)
-                payload = build_result_payload(file_name, result)
-                debug_log(
-                    f"[scan_upload] DOCX Adobe conversion used on Vercel file={file_name!r} pages={payload.get('pageCount')}"
-                )
-                return payload
-            except Exception as exc:
-                debug_log(f"[scan_upload] DOCX Adobe/Vercel render failed file={file_name!r} error={exc!r}")
-                return create_manual_review_result(
-                    file_name,
-                    f"Adobe PDF conversion could not finish for this Word file: {exc}",
-                )
-
         try:
             heuristic_result = scan_docx_heuristic(file_name, data)
             warnings = list(heuristic_result.get("warnings", []))
             warnings.append(
-                "Adobe PDF Services is not configured, so this DOCX page count is estimated from the file structure. Upload a PDF for exact automatic page counting."
+                "DOCX files on Vercel start with a fast structure-based estimate. Upload a PDF for the most accurate automatic page counting."
             )
             heuristic_result["warnings"] = warnings
+            needs_exact_scan = (
+                heuristic_result.get("colorModeCode") == "unknown"
+                or not isinstance(heuristic_result.get("pageCount"), int)
+            )
+            if has_adobe_pdf_services_credentials() and needs_exact_scan:
+                try:
+                    result = scan_word_document(file_name, data, allow_local_renderer=False)
+                    payload = build_result_payload(file_name, result)
+                    debug_log(
+                        f"[scan_upload] DOCX Adobe conversion used on Vercel after heuristic fallback file={file_name!r} pages={payload.get('pageCount')}"
+                    )
+                    return payload
+                except Exception as exc:
+                    debug_log(
+                        f"[scan_upload] DOCX Adobe/Vercel render failed file={file_name!r} error={exc!r}"
+                    )
+
             debug_log(
                 f"[scan_upload] DOCX heuristic used on Vercel file={file_name!r} pages={heuristic_result.get('pageCount')}"
             )
             return heuristic_result
         except Exception as exc:
             debug_log(f"[scan_upload] DOCX heuristic failed on Vercel file={file_name!r} error={exc!r}")
+            fallback_error: Exception | None = None
+            if has_adobe_pdf_services_credentials():
+                try:
+                    result = scan_word_document(file_name, data, allow_local_renderer=False)
+                    payload = build_result_payload(file_name, result)
+                    debug_log(
+                        f"[scan_upload] DOCX Adobe conversion used on Vercel after heuristic failure file={file_name!r} pages={payload.get('pageCount')}"
+                    )
+                    return payload
+                except Exception as adobe_exc:
+                    fallback_error = adobe_exc
+                    debug_log(
+                        f"[scan_upload] DOCX Adobe/Vercel fallback failed file={file_name!r} error={adobe_exc!r}"
+                    )
             return create_manual_review_result(
                 file_name,
-                build_word_scan_error_message(file_name, exc),
+                build_word_scan_error_message(
+                    file_name,
+                    f"{exc}" if fallback_error is None else f"{exc} Adobe fallback failed: {fallback_error}",
+                ),
             )
 
     renderer_error: str | None = None
@@ -1113,6 +1317,8 @@ def page_contains_color(
         blue = samples[offset + 2]
         if max(red, green, blue) - min(red, green, blue) >= channel_delta:
             colored_pixels += 1
+            if colored_pixels >= required_pixels:
+                return True, colored_pixels / total_pixels
 
     return colored_pixels >= required_pixels, colored_pixels / total_pixels
 
@@ -1237,17 +1443,21 @@ def detect_docx_color_mode(archive: zipfile.ZipFile, document_xml: str | None) -
 
 
 def has_non_black_hex_color(source: str) -> bool:
-    matches = re.findall(
+    for match in re.finditer(
         r"<(?:w:color|w:shd|a:srgbClr)\b[^>]*(?:w:val|w:fill|val)=\"([0-9a-fA-F]{6})\"",
         source,
         re.IGNORECASE,
-    )
-    return any(value.upper() not in {"000000", "FFFFFF"} for value in matches)
+    ):
+        if match.group(1).upper() not in {"000000", "FFFFFF"}:
+            return True
+    return False
 
 
 def has_docx_named_highlight(source: str) -> bool:
-    matches = re.findall(r"<w:highlight\b[^>]*w:val=\"([^\"]+)\"", source, re.IGNORECASE)
-    return any(value.lower() not in {"auto", "black", "white"} for value in matches)
+    for match in re.finditer(r"<w:highlight\b[^>]*w:val=\"([^\"]+)\"", source, re.IGNORECASE):
+        if match.group(1).lower() not in {"auto", "black", "white"}:
+            return True
+    return False
 
 
 def has_unresolved_docx_visuals(source: str) -> bool:
@@ -1281,9 +1491,12 @@ def detect_pdf_color_mode(source: str) -> str:
 
 
 def has_explicit_rgb_color(source: str) -> bool:
-    for red, green, blue in re.findall(
-        r"(\d*\.?\d+)\s+(\d*\.?\d+)\s+(\d*\.?\d+)\s+rg\b", source, re.IGNORECASE
+    for match in re.finditer(
+        r"(\d*\.?\d+)\s+(\d*\.?\d+)\s+(\d*\.?\d+)\s+rg\b",
+        source,
+        re.IGNORECASE,
     ):
+        red, green, blue = match.groups()
         if not nearly_equal(float(red), float(green)) or not nearly_equal(float(green), float(blue)):
             return True
 
@@ -1291,11 +1504,12 @@ def has_explicit_rgb_color(source: str) -> bool:
 
 
 def has_explicit_cmyk_color(source: str) -> bool:
-    for cyan, magenta, yellow, _ in re.findall(
+    for match in re.finditer(
         r"(\d*\.?\d+)\s+(\d*\.?\d+)\s+(\d*\.?\d+)\s+(\d*\.?\d+)\s+k\b",
         source,
         re.IGNORECASE,
     ):
+        cyan, magenta, yellow, _ = match.groups()
         if float(cyan) > 0 or float(magenta) > 0 or float(yellow) > 0:
             return True
 

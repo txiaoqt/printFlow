@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { AnimatePresence, motion } from 'motion/react';
 import {
   CheckCircle,
@@ -269,6 +269,8 @@ export const CreateOrder = () => {
   const [billingReviewOpen, setBillingReviewOpen] = useState(false);
   const [storageUploadError, setStorageUploadError] = useState('');
   const [scanRequired, setScanRequired] = useState(false);
+  const uploadScanSequenceRef = useRef(0);
+  const uploadScanPromiseRef = useRef<Promise<void> | null>(null);
 
   useEffect(() => {
     if (!settings.paperSizeCode && isCatalogReady) {
@@ -328,7 +330,7 @@ export const CreateOrder = () => {
       : hasDetectedPageCount
           ? `Auto-detected ${detectedPageCount} page${detectedPageCount > 1 ? 's' : ''} from your upload. You can still adjust it if needed.`
           : scanRequired
-            ? 'Your files are in storage. Click Next to start the document scan.'
+            ? 'Your files are in storage. The document scan will start automatically in the background.'
             : hasWordUploads && scanResult?.manualPageFiles.length
               ? 'The Word-file conversion scan could not finish, so this page count is estimated. Review and adjust it before continuing, or upload a PDF for exact automatic detection.'
               : scanResult?.manualPageFiles.length
@@ -347,7 +349,7 @@ export const CreateOrder = () => {
       : hasDetectedColorMode
           ? `Auto-detected ${getDetectedColorLabel(detectedColorModeCode)}. You can still switch this manually.`
           : scanRequired
-            ? 'Color analysis will start after you click Next.'
+            ? 'Color analysis will start automatically in the background.'
             : hasWordUploads && scanResult?.manualColorFiles.length
               ? 'The Word-file conversion scan could not finish, so review the color mode before continuing, or upload a PDF for exact automatic detection.'
               : scanResult?.manualColorFiles.length
@@ -359,82 +361,114 @@ export const CreateOrder = () => {
     : null;
 
   const resetUploadScanState = () => {
+    uploadScanSequenceRef.current += 1;
+    uploadScanPromiseRef.current = null;
     setIsScanningFiles(false);
     setScanError('');
     setScanResult(null);
     setScanReview(null);
   };
 
-  const runUploadScan = async () => {
+  const runUploadScan = useCallback(async () => {
     if (!isUploadSubmission || submission.files.length === 0) {
       setStep(2);
       return;
     }
 
+    if (uploadScanPromiseRef.current) {
+      await uploadScanPromiseRef.current;
+      return;
+    }
+
+    const scanSequence = uploadScanSequenceRef.current + 1;
+    uploadScanSequenceRef.current = scanSequence;
     setIsScanningFiles(true);
     setScanError('');
 
-    try {
-      const storedResult = await scanStoredSubmissionFiles(submission.storedFiles);
-      const result =
-        storedResult ??
-        (import.meta.env.DEV ? await scanSubmissionFiles(submission.files) : null);
+    const scanPromise = (async () => {
+      try {
+        const storedResult = await scanStoredSubmissionFiles(submission.storedFiles);
+        const result =
+          storedResult ??
+          (import.meta.env.DEV ? await scanSubmissionFiles(submission.files) : null);
 
-      if (!result) {
-        throw new Error(
-          'The server-side document scan is not available right now. Please check the storage scan configuration and try again.',
+        if (uploadScanSequenceRef.current !== scanSequence) {
+          return;
+        }
+
+        if (!result) {
+          throw new Error(
+            'The server-side document scan is not available right now. Please check the storage scan configuration and try again.',
+          );
+        }
+
+        const hasWordScanWithoutPageEstimate =
+          !import.meta.env.DEV &&
+          submission.fileNames.some((fileName, index) => {
+            if (!isWordDocumentName(fileName)) {
+              return false;
+            }
+
+            const fileResult = result.fileResults[index];
+            return !fileResult || typeof fileResult.pageCount !== 'number' || fileResult.pageCount < 1;
+          });
+
+        if (hasWordScanWithoutPageEstimate) {
+          throw new Error(
+            primaryWarningFromResult(result) ||
+              'This deployment could not estimate the DOC or DOCX page count. Enter it manually, or upload a PDF for exact automatic scanning.',
+          );
+        }
+
+        setScanResult(result);
+        setScanRequired(false);
+        if (typeof result.pageCount === 'number' && result.pageCount > 0) {
+          setSubmission((prev) => ({
+            ...prev,
+            pageCount: result.pageCount ?? prev.pageCount,
+          }));
+        }
+
+        setScanReview(
+          buildScanReviewState({
+            colorModes: catalog.colorModes,
+            currentColorModeCode: settings.colorModeCode,
+            fallbackPageCount: Math.max(1, submission.fileNames.length),
+            fileNames: submission.fileNames,
+            result,
+          }),
         );
-      }
+      } catch (error) {
+        if (uploadScanSequenceRef.current !== scanSequence) {
+          return;
+        }
 
-      const hasWordScanWithoutPageEstimate =
-        !import.meta.env.DEV &&
-        submission.fileNames.some((fileName, index) => {
-          if (!isWordDocumentName(fileName)) {
-            return false;
-          }
-
-          const fileResult = result.fileResults[index];
-          return !fileResult || typeof fileResult.pageCount !== 'number' || fileResult.pageCount < 1;
-        });
-
-      if (hasWordScanWithoutPageEstimate) {
-        throw new Error(
-          primaryWarningFromResult(result) ||
-            'This deployment could not estimate the DOC or DOCX page count. Enter it manually, or upload a PDF for exact automatic scanning.',
+        setScanResult(null);
+        setScanRequired(true);
+        setScanError(
+          error instanceof Error
+            ? error.message
+            : 'We could not scan this file automatically. Please review it manually.',
         );
+        setScanReview(null);
+      } finally {
+        if (uploadScanSequenceRef.current === scanSequence) {
+          setIsScanningFiles(false);
+          uploadScanPromiseRef.current = null;
+        }
       }
+    })();
 
-      setScanResult(result);
-      setScanRequired(false);
-      if (typeof result.pageCount === 'number' && result.pageCount > 0) {
-        setSubmission((prev) => ({
-          ...prev,
-          pageCount: result.pageCount ?? prev.pageCount,
-        }));
-      }
-
-      setScanReview(
-        buildScanReviewState({
-          colorModes: catalog.colorModes,
-          currentColorModeCode: settings.colorModeCode,
-          fallbackPageCount: Math.max(1, submission.fileNames.length),
-          fileNames: submission.fileNames,
-          result,
-        }),
-      );
-    } catch (error) {
-      setScanResult(null);
-      setScanRequired(true);
-      setScanError(
-        error instanceof Error
-          ? error.message
-          : 'We could not scan this file automatically. Please review it manually.',
-      );
-      setScanReview(null);
-    } finally {
-      setIsScanningFiles(false);
-    }
-  };
+    uploadScanPromiseRef.current = scanPromise;
+    await scanPromise;
+  }, [
+    catalog.colorModes,
+    isUploadSubmission,
+    settings.colorModeCode,
+    submission.files,
+    submission.fileNames,
+    submission.storedFiles,
+  ]);
 
   const canProceedFromStepOne =
     customerInfo.name.trim() &&
@@ -635,6 +669,29 @@ export const CreateOrder = () => {
 
     await handleSubmit();
   };
+
+  useEffect(() => {
+    if (
+      !isUploadSubmission ||
+      !scanRequired ||
+      isUploadingFiles ||
+      isScanningFiles ||
+      Boolean(scanError) ||
+      submission.storedFiles.length === 0
+    ) {
+      return;
+    }
+
+    void runUploadScan();
+  }, [
+    isScanningFiles,
+    isUploadSubmission,
+    isUploadingFiles,
+    runUploadScan,
+    scanError,
+    scanRequired,
+    submission.storedFiles.length,
+  ]);
 
   const handleSubmit = async () => {
     setSubmitError('');
