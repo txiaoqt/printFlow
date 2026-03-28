@@ -16,9 +16,14 @@ import {
   getCustomerOrderProgressStatus,
   getCustomerOrderStatusLabel,
 } from '../lib/orderStatusUi';
-import { getPaymentStatusBadgeClasses, getPaymentStatusLabel } from '../lib/paymentStatusUi';
+import { getPaymentStatusLabel } from '../lib/paymentStatusUi';
+import {
+  getCustomerOrderStatusAccentClasses,
+  getCustomerOrderStatusTextClasses,
+  getPaymentStatusToneClasses,
+} from '../lib/customerStatusPalette';
 import { useApp } from '../store';
-import { Order } from '../types';
+import { Order, OrderStatus } from '../types';
 import { cn, formatCurrency } from '../utils';
 
 export const OrderTracking = () => {
@@ -70,7 +75,11 @@ export const OrderTracking = () => {
   };
 
   const customerStatus = foundOrder ? getCustomerOrderStatusLabel(foundOrder) : '';
+  const isCancelledOrder = foundOrder?.orderStatus === OrderStatus.CANCELLED;
   const currentProgressStatus = foundOrder ? getCustomerOrderProgressStatus(foundOrder) : null;
+  const currentStatusAccent = getCustomerOrderStatusAccentClasses(
+    customerStatus || currentProgressStatus,
+  );
   const currentStatusIndex = currentProgressStatus
     ? CUSTOMER_ORDER_STATUS_FLOW.indexOf(currentProgressStatus)
     : -1;
@@ -172,7 +181,9 @@ export const OrderTracking = () => {
                     <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
                       Current Status
                     </p>
-                    <h3 className="text-xl font-black text-[var(--site-primary)] sm:text-2xl">
+                    <h3
+                      className={cn('text-xl font-black sm:text-2xl', getCustomerOrderStatusTextClasses(customerStatus))}
+                    >
                       {customerStatus}
                     </h3>
                   </div>
@@ -186,6 +197,21 @@ export const OrderTracking = () => {
                   </div>
                 </div>
 
+                {isCancelledOrder && (
+                  <div className="flex items-start gap-3 rounded-[1.35rem] border border-slate-200 bg-slate-50 px-4 py-3.5">
+                    <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-slate-500" />
+                    <div className="space-y-1">
+                      <p className="ui-accent-copy text-sm text-slate-700">
+                        This order was cancelled by the administrator.
+                      </p>
+                      <p className="ui-secondary-copy text-slate-600">
+                        Contact the print shop if you think this is a mistake or if you need help
+                        with a replacement request.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
                 <div className="space-y-4 sm:hidden">
                   {CUSTOMER_ORDER_STATUS_FLOW.map((status, index) => (
                     <div key={status} className="flex items-start gap-3">
@@ -194,7 +220,7 @@ export const OrderTracking = () => {
                           className={cn(
                             'mt-0.5 h-4 w-4 rounded-full border-4',
                             index <= currentStatusIndex
-                              ? 'border-[var(--site-border)] bg-[var(--site-primary)]'
+                              ? currentStatusAccent.dot
                               : 'border-slate-200 bg-white',
                           )}
                         />
@@ -202,7 +228,9 @@ export const OrderTracking = () => {
                           <div
                             className={cn(
                               'mt-2 h-7 w-0.5',
-                              index < currentStatusIndex ? 'bg-[var(--site-primary)]' : 'bg-slate-200',
+                              index < currentStatusIndex
+                                ? currentStatusAccent.bar
+                                : 'bg-slate-200',
                             )}
                           />
                         )}
@@ -212,7 +240,7 @@ export const OrderTracking = () => {
                           className={cn(
                             'text-sm font-bold',
                             index === currentStatusIndex
-                              ? 'text-[var(--site-primary)]'
+                              ? getCustomerOrderStatusTextClasses(status)
                               : index < currentStatusIndex
                                 ? 'text-slate-700'
                                 : 'text-slate-400',
@@ -235,7 +263,10 @@ export const OrderTracking = () => {
                 <div className="relative hidden pb-12 pt-8 sm:block">
                   <div className="absolute left-0 right-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-[var(--site-primary-soft)]" />
                   <div
-                    className="absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-[var(--site-primary)] transition-all duration-1000"
+                    className={cn(
+                      'absolute left-0 top-1/2 h-1 -translate-y-1/2 rounded-full transition-all duration-1000',
+                      currentStatusAccent.bar,
+                    )}
                     style={{
                       width:
                         currentStatusIndex >= 0
@@ -250,7 +281,7 @@ export const OrderTracking = () => {
                           className={cn(
                             'z-10 h-5 w-5 rounded-full border-4 transition-all duration-500',
                             index <= currentStatusIndex
-                              ? 'scale-125 border-[var(--site-border)] bg-[var(--site-primary)]'
+                              ? cn('scale-125', currentStatusAccent.dot)
                               : 'border-slate-200 bg-white',
                           )}
                         />
@@ -258,7 +289,7 @@ export const OrderTracking = () => {
                           className={cn(
                             'absolute top-8 whitespace-nowrap text-[10px] font-bold uppercase tracking-tighter transition-all duration-500',
                             index === currentStatusIndex
-                              ? 'text-[var(--site-primary)] opacity-100'
+                              ? `${getCustomerOrderStatusTextClasses(status)} opacity-100`
                               : 'text-slate-300 opacity-0 md:opacity-100',
                           )}
                         >
@@ -322,10 +353,7 @@ export const OrderTracking = () => {
                     <div>
                       <p className="text-xs font-bold text-slate-400">Payment Status</p>
                       <span
-                        className={cn(
-                          'rounded-full px-2 py-1 text-[10px] font-black uppercase',
-                          getPaymentStatusBadgeClasses(foundOrder.paymentStatus),
-                        )}
+                        className={cn('rounded-full px-2 py-1 text-[10px] font-black uppercase', getPaymentStatusToneClasses(foundOrder.paymentStatus))}
                       >
                         {getPaymentStatusLabel(foundOrder.paymentStatus, { audience: 'customer' })}
                       </span>

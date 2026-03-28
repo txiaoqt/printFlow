@@ -64,11 +64,11 @@ export const OrderConfirmation = () => {
           )}
 
           {isAwaitingCashPayment && (
-            <div className="ui-mobile-card-lg rounded-[1.5rem] border border-amber-100 bg-amber-50 p-5 text-sm leading-relaxed text-amber-800 sm:rounded-3xl sm:p-6">
+            <div className="ui-mobile-card-lg rounded-[1.5rem] border border-rose-100 bg-rose-50 p-5 text-sm leading-relaxed text-rose-800 sm:rounded-3xl sm:p-6">
               <div className="flex items-start gap-3">
-                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-amber-600" />
+                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-rose-600" />
                 <div>
-                  <p className="font-bold text-amber-900">Payment is still needed</p>
+                  <p className="font-bold text-rose-900">Payment is still needed</p>
                   <p className="mt-1">
                     This cash order will stay on pending payment and will not be reviewed or
                     processed until payment is settled first.
@@ -79,11 +79,11 @@ export const OrderConfirmation = () => {
           )}
 
           {isAwaitingReceiptVerification && (
-            <div className="ui-mobile-card-lg rounded-[1.5rem] border border-[var(--site-border)] bg-[var(--site-primary-soft)] p-5 text-sm leading-relaxed text-[var(--site-primary-strong)] sm:rounded-3xl sm:p-6">
+            <div className="ui-mobile-card-lg rounded-[1.5rem] border border-blue-100 bg-blue-50 p-5 text-sm leading-relaxed text-blue-800 sm:rounded-3xl sm:p-6">
               <div className="flex items-start gap-3">
-                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-[var(--site-primary)]" />
+                <AlertCircle className="mt-0.5 h-5 w-5 shrink-0 text-blue-600" />
                 <div>
-                  <p className="font-bold text-[var(--site-primary-strong)]">
+                  <p className="font-bold text-blue-900">
                     Receipt sent for checking
                   </p>
                   <p className="mt-1">

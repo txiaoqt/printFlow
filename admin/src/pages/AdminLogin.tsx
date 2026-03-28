@@ -77,7 +77,7 @@ export const AdminLogin = () => {
                 value={identifier}
                 onChange={(event) => setIdentifier(event.target.value)}
                 className="ui-site-field w-full rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)]/25 py-3.5 pl-12 pr-4 sm:py-4"
-                placeholder="printflow admin"
+                placeholder="swiftpress admin"
                 required
               />
               <UserRound className="absolute left-4 top-1/2 h-5 w-5 -translate-y-1/2 text-slate-400" />

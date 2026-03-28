@@ -1,27 +1,22 @@
 import React from 'react';
-import { LogOut, Shield } from 'lucide-react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Shield } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import { BrandMark } from '@shared/components/BrandMark';
 import { APP_NAME } from '@shared/constants';
 import { useApp } from '../store';
 
 export const AdminLayout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, signOut } = useApp();
-  const navigate = useNavigate();
-  const [isSigningOut, setIsSigningOut] = React.useState(false);
-
-  const handleLogout = async () => {
-    setIsSigningOut(true);
-
-    try {
-      await signOut();
-      navigate('/login');
-    } finally {
-      setIsSigningOut(false);
-    }
-  };
+  const { user } = useApp();
 
   const homePath = user ? '/' : '/login';
+
+  if (user) {
+    return (
+      <div className="admin-portal min-h-screen bg-transparent text-slate-900">
+        <main className="min-h-screen px-3 py-3 sm:px-4 sm:py-4 lg:px-5 lg:py-5">{children}</main>
+      </div>
+    );
+  }
 
   return (
     <div className="admin-portal flex min-h-screen flex-col bg-transparent font-sans text-slate-900">

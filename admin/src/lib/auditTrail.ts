@@ -192,8 +192,9 @@ function getChanges(
   before?: Record<string, unknown>,
   after?: Record<string, unknown>,
 ) {
+  const changes: AuditChange[] = getStructuredChanges(entityType, before, after);
   const relevantFields = getRelevantFields(entityType, before, after);
-  const changes: AuditChange[] = [];
+  const existingLabels = new Set(changes.map((change) => change.label));
 
   for (const field of relevantFields) {
     const beforeValue = normalizeValue(field, before?.[field]);
@@ -208,11 +209,76 @@ function getChanges(
     }
 
     const label = FIELD_LABELS[field] ?? capitalizeWords(field.replace(/_/g, ' '));
+    if (existingLabels.has(label)) {
+      continue;
+    }
     changes.push({
       after: afterValue || 'Empty',
       before: beforeValue || 'Empty',
       label,
     });
+  }
+
+  return changes;
+}
+
+function getStructuredChanges(
+  entityType: string,
+  before?: Record<string, unknown>,
+  after?: Record<string, unknown>,
+) {
+  const changes: AuditChange[] = [];
+
+  if (entityType !== 'print_option_values') {
+    return changes;
+  }
+
+  pushStructuredCurrencyChange(
+    changes,
+    'Flat fee',
+    readNestedNumber(before, 'pricing', 'flat'),
+    readNestedNumber(after, 'pricing', 'flat'),
+  );
+  pushStructuredCurrencyChange(
+    changes,
+    'Per copy price',
+    readNestedNumber(before, 'pricing', 'perCopy'),
+    readNestedNumber(after, 'pricing', 'perCopy'),
+  );
+  pushStructuredCurrencyChange(
+    changes,
+    'Per sheet price',
+    readNestedNumber(before, 'pricing', 'perPage'),
+    readNestedNumber(after, 'pricing', 'perPage'),
+  );
+  pushStructuredNumberChange(
+    changes,
+    'Rate multiplier',
+    readNestedNumber(before, 'pricing', 'multiplier'),
+    readNestedNumber(after, 'pricing', 'multiplier'),
+  );
+
+  pushStructuredRangeChange(
+    changes,
+    'Estimated price range',
+    readPriceRange(before),
+    readPriceRange(after),
+  );
+
+  for (const [paperSizeCode, label] of Object.entries({
+    short: 'Short paper rate',
+    a4: 'A4 paper rate',
+    letter: 'Letter paper rate',
+    long: 'Long paper rate',
+    legal: 'Legal paper rate',
+    a3: 'A3 paper rate',
+  })) {
+    pushStructuredCurrencyChange(
+      changes,
+      label,
+      readPaperSizeRate(before, paperSizeCode),
+      readPaperSizeRate(after, paperSizeCode),
+    );
   }
 
   return changes;
@@ -308,6 +374,112 @@ function normalizeValue(field: string, value: unknown) {
   return String(value);
 }
 
+function readNestedRecord(
+  snapshot: Record<string, unknown> | undefined,
+  key: 'metadata' | 'pricing',
+) {
+  const value = snapshot?.[key];
+  if (!value || Array.isArray(value) || typeof value !== 'object') {
+    return undefined;
+  }
+
+  return value as Record<string, unknown>;
+}
+
+function readNestedNumber(
+  snapshot: Record<string, unknown> | undefined,
+  parentKey: 'metadata' | 'pricing',
+  fieldKey: string,
+) {
+  const record = readNestedRecord(snapshot, parentKey);
+  const value = record?.[fieldKey];
+  return typeof value === 'number' ? value : undefined;
+}
+
+function readPriceRange(snapshot: Record<string, unknown> | undefined) {
+  const metadata = readNestedRecord(snapshot, 'metadata');
+  const value = metadata?.priceRange;
+  if (!value || Array.isArray(value) || typeof value !== 'object') {
+    return undefined;
+  }
+
+  const record = value as Record<string, unknown>;
+  const min = typeof record.min === 'number' ? record.min : undefined;
+  const max = typeof record.max === 'number' ? record.max : undefined;
+  if (typeof min === 'number' && typeof max === 'number') {
+    return { min, max };
+  }
+
+  return undefined;
+}
+
+function readPaperSizeRate(snapshot: Record<string, unknown> | undefined, paperSizeCode: string) {
+  const metadata = readNestedRecord(snapshot, 'metadata');
+  const pricingMap = metadata?.paperSizePricing;
+  if (!pricingMap || Array.isArray(pricingMap) || typeof pricingMap !== 'object') {
+    return undefined;
+  }
+
+  const value = (pricingMap as Record<string, unknown>)[paperSizeCode];
+  return typeof value === 'number' ? value : undefined;
+}
+
+function pushStructuredCurrencyChange(
+  changes: AuditChange[],
+  label: string,
+  beforeValue: number | undefined,
+  afterValue: number | undefined,
+) {
+  const beforeLabel = typeof beforeValue === 'number' ? formatCurrency(beforeValue) : '';
+  const afterLabel = typeof afterValue === 'number' ? formatCurrency(afterValue) : '';
+  pushStructuredChange(changes, label, beforeLabel, afterLabel);
+}
+
+function pushStructuredNumberChange(
+  changes: AuditChange[],
+  label: string,
+  beforeValue: number | undefined,
+  afterValue: number | undefined,
+) {
+  const beforeLabel = typeof beforeValue === 'number' ? String(beforeValue) : '';
+  const afterLabel = typeof afterValue === 'number' ? String(afterValue) : '';
+  pushStructuredChange(changes, label, beforeLabel, afterLabel);
+}
+
+function pushStructuredRangeChange(
+  changes: AuditChange[],
+  label: string,
+  beforeValue: { min: number; max: number } | undefined,
+  afterValue: { min: number; max: number } | undefined,
+) {
+  const beforeLabel =
+    beforeValue ? `${formatCurrency(beforeValue.min)} to ${formatCurrency(beforeValue.max)}` : '';
+  const afterLabel =
+    afterValue ? `${formatCurrency(afterValue.min)} to ${formatCurrency(afterValue.max)}` : '';
+  pushStructuredChange(changes, label, beforeLabel, afterLabel);
+}
+
+function pushStructuredChange(
+  changes: AuditChange[],
+  label: string,
+  beforeValue: string,
+  afterValue: string,
+) {
+  if (beforeValue === afterValue) {
+    return;
+  }
+
+  if (!beforeValue && !afterValue) {
+    return;
+  }
+
+  changes.push({
+    after: afterValue || 'Empty',
+    before: beforeValue || 'Empty',
+    label,
+  });
+}
+
 function formatSubjectValue(entityType: string, field: string, value: string) {
   const normalized = formatCode(value);
 
@@ -368,11 +540,11 @@ function pickFieldValue(
 function normalizeAdminLabel(value?: string) {
   const trimmed = value?.trim();
   if (!trimmed) {
-    return 'PrintFlow admin';
+    return 'SwiftPress admin';
   }
 
   if (/superadmin/i.test(trimmed) || trimmed.toLowerCase() === 'prinflow superadmin') {
-    return 'PrintFlow admin';
+    return 'SwiftPress admin';
   }
 
   return trimmed;

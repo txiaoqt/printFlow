@@ -2,6 +2,9 @@ import React from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Clock, CheckCircle, Printer, CreditCard, History, Copy } from 'lucide-react';
 import { getCustomerOrderStatusLabel } from '../lib/orderStatusUi';
+import {
+  getCustomerOrderStatusTextClasses,
+} from '../lib/customerStatusPalette';
 import { useApp } from '../store';
 import { OrderStatus, PaymentStatus } from '../types';
 import { cn, formatCurrency } from '../utils';
@@ -62,7 +65,7 @@ export const Dashboard = () => {
         </div>
       </header>
 
-      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-6 lg:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-6 lg:grid-cols-4">
         {[
           { label: 'Total Orders', value: userOrders.length, icon: History, color: 'indigo' },
           { label: 'Active Jobs', value: activeOrders.length, icon: Clock, color: 'amber' },
@@ -81,11 +84,11 @@ export const Dashboard = () => {
         ].map((stat, idx) => (
           <div
             key={idx}
-            className="ui-mobile-card-lg flex items-center gap-3 rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-sm sm:gap-6 sm:rounded-3xl sm:p-6"
+            className="ui-mobile-card-lg flex h-full flex-col items-start gap-2 rounded-[1.35rem] border border-slate-100 bg-white p-3.5 shadow-sm sm:flex-row sm:items-center sm:gap-6 sm:rounded-3xl sm:p-6"
           >
             <div
               className={cn(
-                'flex h-10 w-10 items-center justify-center rounded-xl sm:h-12 sm:w-12 sm:rounded-2xl',
+                'flex h-9 w-9 items-center justify-center rounded-xl sm:h-12 sm:w-12 sm:rounded-2xl',
                 stat.color === 'indigo'
                   ? 'bg-[var(--site-primary-soft)] text-[var(--site-primary)]'
                   : stat.color === 'amber'
@@ -95,13 +98,13 @@ export const Dashboard = () => {
                       : 'bg-[var(--site-accent-soft)] text-[var(--site-accent)]',
               )}
             >
-              <stat.icon className="h-5 w-5 sm:h-6 sm:w-6" />
+              <stat.icon className="h-[18px] w-[18px] sm:h-6 sm:w-6" />
             </div>
-            <div className="min-w-0">
-              <p className="ui-accent-kicker text-[10px] uppercase text-slate-400 sm:text-xs">
+            <div className="min-w-0 space-y-0.5">
+              <p className="ui-accent-kicker text-[9px] uppercase leading-tight text-slate-400 sm:text-xs">
                 {stat.label}
               </p>
-              <p className="ui-metric mt-1 text-lg text-slate-900 sm:text-[1.75rem]">
+              <p className="ui-metric text-base text-slate-900 sm:text-[1.75rem]">
                 {stat.value}
               </p>
             </div>
@@ -149,7 +152,12 @@ export const Dashboard = () => {
                 </div>
                 <div className="flex-1">
                   <p className="ui-accent-kicker text-[10px] uppercase text-slate-400">Status</p>
-                  <p className="ui-card-title mt-1 text-slate-700">
+                  <p
+                    className={cn(
+                      'ui-card-title mt-1',
+                      getCustomerOrderStatusTextClasses(getCustomerOrderStatusLabel(order)),
+                    )}
+                  >
                     {getCustomerOrderStatusLabel(order)}
                   </p>
                 </div>

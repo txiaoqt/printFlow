@@ -10,7 +10,7 @@ import {
 } from './types';
 
 export const APP_NAME = 'SwiftPress';
-export const ADMIN_USERNAME = 'printflow admin';
+export const ADMIN_USERNAME = 'swiftpress admin';
 export const DEFAULT_BRANCH_SLUG = 'main';
 
 export const ORDER_STATUS_CODE_TO_LABEL: Record<string, OrderStatus> = {

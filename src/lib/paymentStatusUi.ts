@@ -23,28 +23,28 @@ export function normalizePaymentStatus(status: PaymentStatus | string | undefine
 export function getPaymentStatusBadgeClasses(status: PaymentStatus | string | undefined | null) {
   switch (normalizePaymentStatus(status)) {
     case PaymentStatus.PAID:
-      return 'bg-emerald-50 text-emerald-700';
+      return 'border border-[#ccebd8] bg-[#e9f8ef] text-[#18794e]';
     case PaymentStatus.REJECTED:
-      return 'bg-rose-50 text-rose-700';
+      return 'border border-[#fed7aa] bg-[#fff2e2] text-[#c26d12]';
     case PaymentStatus.PENDING_VERIFICATION:
-      return 'bg-indigo-50 text-indigo-700';
+      return 'border border-[#cfe1ff] bg-[#edf4ff] text-[#356af6]';
     case PaymentStatus.UNPAID:
     default:
-      return 'bg-amber-50 text-amber-700';
+      return 'border border-[#f7c1cf] bg-[#fff1f4] text-[#be123c]';
   }
 }
 
 export function getPaymentStatusSelectedClasses(status: PaymentStatus | string | undefined | null) {
   switch (normalizePaymentStatus(status)) {
     case PaymentStatus.PAID:
-      return 'border-emerald-200 bg-emerald-50 text-emerald-700';
+      return 'border-[#ccebd8] bg-[#e9f8ef] text-[#18794e]';
     case PaymentStatus.REJECTED:
-      return 'border-rose-200 bg-rose-50 text-rose-700';
+      return 'border-[#fed7aa] bg-[#fff2e2] text-[#c26d12]';
     case PaymentStatus.PENDING_VERIFICATION:
-      return 'border-indigo-200 bg-indigo-50 text-indigo-700';
+      return 'border-[#cfe1ff] bg-[#edf4ff] text-[#356af6]';
     case PaymentStatus.UNPAID:
     default:
-      return 'border-amber-200 bg-amber-50 text-amber-700';
+      return 'border-[#f7c1cf] bg-[#fff1f4] text-[#be123c]';
   }
 }
 
