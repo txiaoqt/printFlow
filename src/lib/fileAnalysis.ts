@@ -40,6 +40,7 @@ const LATIN_DECODER = new TextDecoder('latin1');
 const UTF8_DECODER = new TextDecoder();
 const fileScanResultCache = new Map<string, FileScanResult>();
 const fileScanPromiseCache = new Map<string, Promise<FileScanResult>>();
+const storedFileScanResultCache = new Map<string, FileScanResult>();
 type ZipEntry = { compressionMethod: number; data: Uint8Array };
 type ZipEntries = Map<string, ZipEntry>;
 
@@ -114,9 +115,26 @@ export async function scanStoredSubmissionFiles(
   }
 
   try {
+    const orderedResults: Array<FileScanResult | null> = new Array(storedFiles.length).fill(null);
+    const uncachedFiles: Array<{ file: SubmissionFileEntry; index: number }> = [];
+
+    storedFiles.forEach((file, index) => {
+      const cachedResult = storedFileScanResultCache.get(getStoredFileScanCacheKey(file));
+      if (cachedResult) {
+        orderedResults[index] = cachedResult;
+        return;
+      }
+
+      uncachedFiles.push({ file, index });
+    });
+
+    if (uncachedFiles.length === 0) {
+      return buildSubmissionScanResult(orderedResults as FileScanResult[]);
+    }
+
     const response = await fetch('/api/scan_upload', {
       body: JSON.stringify({
-        storedFiles: storedFiles.map((file) => ({
+        storedFiles: uncachedFiles.map(({ file }) => ({
           bucket: file.bucket,
           name: file.name,
           path: file.path,
@@ -146,12 +164,29 @@ export async function scanStoredSubmissionFiles(
     }
 
     const payload = await response.json();
-    const normalized = normalizeSubmissionScanResult(payload, storedFiles.map((file) => file.name));
-    if (!normalized) {
+    const normalized = normalizeSubmissionScanResult(
+      payload,
+      uncachedFiles.map(({ file }) => file.name),
+    );
+    if (!normalized || normalized.fileResults.length !== uncachedFiles.length) {
       throw new Error('The storage-based scan returned an incomplete result.');
     }
 
-    return normalized;
+    uncachedFiles.forEach(({ file, index }, resultIndex) => {
+      const result = normalized.fileResults[resultIndex];
+      if (!result) {
+        return;
+      }
+
+      storedFileScanResultCache.set(getStoredFileScanCacheKey(file), result);
+      orderedResults[index] = result;
+    });
+
+    return buildSubmissionScanResult(
+      orderedResults.map(
+        (result, index) => result ?? createManualReviewResult(storedFiles[index].name),
+      ),
+    );
   } catch (error) {
     if (error instanceof Error) {
       throw error;
@@ -195,6 +230,16 @@ async function readScanErrorMessage(response: Response, fallbackMessage: string)
 
 function getFileScanCacheKey(file: File) {
   return `${file.name}:${file.size}:${file.lastModified}`;
+}
+
+function getStoredFileScanCacheKey(file: SubmissionFileEntry) {
+  return [
+    file.bucket ?? '',
+    file.path ?? '',
+    file.name,
+    file.size ?? '',
+    file.lastModified ?? '',
+  ].join(':');
 }
 
 function cacheFileScanResult(file: File, result: FileScanResult) {

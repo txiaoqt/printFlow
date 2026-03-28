@@ -685,6 +685,20 @@ type OrderDocumentRecord = {
   label: string;
 };
 
+function orderMatchesCustomer(order: Order, customer: CustomerRecord) {
+  if (order.profileId && order.profileId === customer.id) {
+    return true;
+  }
+
+  const normalizedEmail = customer.email.trim().toLowerCase();
+  if (normalizedEmail && (order.customerEmail ?? '').trim().toLowerCase() === normalizedEmail) {
+    return true;
+  }
+
+  const normalizedName = customer.name.trim().toLowerCase();
+  return normalizedName ? order.customerName.trim().toLowerCase() === normalizedName : false;
+}
+
 export const AdminDashboard = () => {
   const { appMode, orders, refreshOrders, signOut, updateOrder, user } = useApp();
   const navigate = useNavigate();
@@ -729,11 +743,47 @@ export const AdminDashboard = () => {
   const [isPreviewExpanded, setIsPreviewExpanded] = useState(false);
   const [isStatusMenuOpen, setIsStatusMenuOpen] = useState(false);
   const [previewDocumentId, setPreviewDocumentId] = useState('');
+  const [selectedCustomerId, setSelectedCustomerId] = useState('');
+  const [isCustomerOrdersModalOpen, setIsCustomerOrdersModalOpen] = useState(false);
 
   const selectedOrder = useMemo(
     () => orders.find((order) => order.id === selectedOrderId) ?? null,
     [orders, selectedOrderId],
   );
+  const selectedCustomer = useMemo(
+    () => customers.find((customer) => customer.id === selectedCustomerId) ?? null,
+    [customers, selectedCustomerId],
+  );
+  const customerPaidSalesById = useMemo(() => {
+    const totals = new Map<string, number>();
+
+    for (const customer of customers) {
+      const total = orders.reduce((sum, order) => {
+        if (!orderMatchesCustomer(order, customer) || order.paymentStatus !== PaymentStatus.PAID) {
+          return sum;
+        }
+
+        return sum + order.estimatedTotal;
+      }, 0);
+
+      totals.set(customer.id, total);
+    }
+
+    return totals;
+  }, [customers, orders]);
+  const selectedCustomerOrders = useMemo(() => {
+    if (!selectedCustomer) {
+      return [];
+    }
+
+    return orders
+      .filter((order) => orderMatchesCustomer(order, selectedCustomer))
+      .sort(
+        (left, right) =>
+          new Date(right.updatedAt || right.submittedAt).getTime() -
+          new Date(left.updatedAt || left.submittedAt).getTime(),
+      );
+  }, [orders, selectedCustomer]);
 
   const activeTabMeta = tabMeta[activeTab];
 
@@ -760,7 +810,7 @@ export const AdminDashboard = () => {
   useEffect(() => {
     if (
       typeof document === 'undefined' ||
-      (!isOrderModalOpen && !isPreviewExpanded && !isAuditModalOpen)
+      (!isOrderModalOpen && !isPreviewExpanded && !isAuditModalOpen && !isCustomerOrdersModalOpen)
     ) {
       return;
     }
@@ -771,7 +821,7 @@ export const AdminDashboard = () => {
     return () => {
       document.body.style.overflow = previousOverflow;
     };
-  }, [isAuditModalOpen, isOrderModalOpen, isPreviewExpanded]);
+  }, [isAuditModalOpen, isCustomerOrdersModalOpen, isOrderModalOpen, isPreviewExpanded]);
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -982,7 +1032,10 @@ export const AdminDashboard = () => {
       {} as Record<string, number>,
     );
   }, [orders]);
-  const totalCustomerSpent = customers.reduce((sum, customer) => sum + customer.totalSpent, 0);
+  const totalCustomerSales = useMemo(
+    () => Array.from(customerPaidSalesById.values()).reduce((sum, value) => sum + value, 0),
+    [customerPaidSalesById],
+  );
   const paidPaymentsTotal = payments
     .filter((payment) => payment.statusCode === PaymentStatus.PAID)
     .reduce((sum, payment) => sum + payment.amount, 0);
@@ -1082,9 +1135,9 @@ export const AdminDashboard = () => {
         },
         {
           icon: CreditCard,
-          label: 'Total Spent',
+          label: 'Total Sales',
           tone: 'blue',
-          value: formatCurrency(totalCustomerSpent),
+          value: formatCurrency(totalCustomerSales),
         },
       ];
     }
@@ -1135,7 +1188,7 @@ export const AdminDashboard = () => {
     paymentMethods,
     payments,
     printOptions.length,
-    totalCustomerSpent,
+    totalCustomerSales,
     totalJobBatchOrders,
   ]);
   const selectedOrderDocuments = useMemo<OrderDocumentRecord[]>(() => {
@@ -1233,6 +1286,21 @@ export const AdminDashboard = () => {
     setIsOrderModalOpen(false);
     setIsPreviewExpanded(false);
     setIsStatusMenuOpen(false);
+  }
+
+  function openCustomerOrdersModal(customerId: string) {
+    setSelectedCustomerId(customerId);
+    setIsCustomerOrdersModalOpen(true);
+  }
+
+  function closeCustomerOrdersModal() {
+    setIsCustomerOrdersModalOpen(false);
+    setSelectedCustomerId('');
+  }
+
+  function openCustomerOrderDetails(orderId: string) {
+    setIsCustomerOrdersModalOpen(false);
+    openOrderModal(orderId);
   }
 
   function openAuditModal(logId: string) {
@@ -2323,18 +2391,23 @@ export const AdminDashboard = () => {
                     </div>
 
                     <div className="grid grid-cols-2 gap-3">
-                      <div className="rounded-2xl bg-white px-4 py-3 ring-1 ring-slate-200">
+                      <button
+                        type="button"
+                        onClick={() => openCustomerOrdersModal(customer.id)}
+                        className="rounded-2xl bg-white px-4 py-3 text-left ring-1 ring-slate-200 transition hover:bg-[var(--site-primary-soft)]/35 hover:ring-[rgba(53,106,246,0.22)]"
+                      >
                         <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">
                           Orders
                         </p>
                         <p className="mt-1 font-black text-slate-950">{customer.totalOrders}</p>
-                      </div>
+                        <p className="mt-2 text-xs font-bold text-[var(--site-primary)]">View orders</p>
+                      </button>
                       <div className="rounded-2xl bg-white px-4 py-3 ring-1 ring-slate-200">
                         <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">
-                          Spent
+                          Sales
                         </p>
                         <p className="mt-1 font-black text-slate-950">
-                          {formatCurrency(customer.totalSpent)}
+                          {formatCurrency(customerPaidSalesById.get(customer.id) ?? 0)}
                         </p>
                       </div>
                     </div>
@@ -2595,6 +2668,126 @@ export const AdminDashboard = () => {
         </div>
         </div>
       </div>
+
+      {isCustomerOrdersModalOpen && selectedCustomer && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/70 px-3 py-4 sm:px-6 sm:py-8"
+          onClick={closeCustomerOrdersModal}
+        >
+          <div
+            className="ui-mobile-surface relative max-h-[calc(100vh-2rem)] w-full max-w-5xl overflow-y-auto rounded-[1.75rem] border border-slate-200 bg-white p-4 shadow-2xl sm:max-h-[calc(100vh-4rem)] sm:p-6"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex flex-col gap-4 border-b border-slate-100 pb-5 sm:flex-row sm:items-start sm:justify-between">
+              <div>
+                <p className="ui-accent-kicker text-xs uppercase text-[var(--site-primary)]">
+                  Customer Orders
+                </p>
+                <h3 className="ui-card-title text-slate-950">{selectedCustomer.name}</h3>
+                <p className="ui-secondary-copy text-slate-600">
+                  {selectedCustomer.email || 'No email saved'}{selectedCustomer.contact ? ` | ${selectedCustomer.contact}` : ''}
+                </p>
+                <p className="ui-secondary-copy mt-2 text-slate-500">
+                  {selectedCustomerOrders.length} order(s) linked to this customer
+                </p>
+              </div>
+
+              <button
+                onClick={closeCustomerOrdersModal}
+                className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-700"
+                aria-label="Close customer orders"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </div>
+
+            <div className="mt-6 space-y-3">
+              {selectedCustomerOrders.length > 0 ? (
+                selectedCustomerOrders.map((order) => (
+                  <button
+                    key={order.id}
+                    type="button"
+                    onClick={() => openCustomerOrderDetails(order.id)}
+                    className="ui-mobile-card w-full rounded-[1.5rem] border border-slate-200 bg-white p-4 text-left shadow-sm transition hover:border-[rgba(53,106,246,0.22)] hover:bg-slate-50/70"
+                  >
+                    <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+                      <div className="space-y-2">
+                        <p className="text-xs font-bold uppercase tracking-[0.22em] text-slate-400">
+                          {order.referenceNumber}
+                        </p>
+                        <div>
+                          <h4 className="text-lg font-bold text-slate-950">
+                            {order.fileName || 'Untitled order'}
+                          </h4>
+                          <p className="mt-1 text-sm text-slate-500">
+                            Updated {new Date(order.updatedAt || order.submittedAt).toLocaleString()}
+                          </p>
+                        </div>
+                      </div>
+
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={cn('rounded-full px-3 py-1 text-xs font-bold', getAdminOrderStatusBadgeClasses(getAdminOrderStatus(order)))}>
+                          {getAdminOrderStatus(order)}
+                        </span>
+                        <span
+                          className={cn(
+                            'rounded-full px-3 py-1 text-xs font-bold',
+                            getAdminPaymentStatusBadgeClasses(order.paymentStatus),
+                          )}
+                        >
+                          {getPaymentStatusLabel(order.paymentStatus)}
+                        </span>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 grid grid-cols-2 gap-3 md:grid-cols-4">
+                      <div className="rounded-2xl bg-slate-50 px-4 py-3">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">
+                          Amount
+                        </p>
+                        <p className="mt-1 font-semibold text-slate-950">
+                          {formatCurrency(order.estimatedTotal)}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl bg-slate-50 px-4 py-3">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">
+                          Queue
+                        </p>
+                        <p className="mt-1 font-semibold text-slate-950">#{order.queueNumber}</p>
+                      </div>
+                      <div className="rounded-2xl bg-slate-50 px-4 py-3">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">
+                          Paper Size
+                        </p>
+                        <p className="mt-1 font-semibold text-slate-950">
+                          {order.settings.paperSize || order.settings.paperSizeCode || 'Not set'}
+                        </p>
+                      </div>
+                      <div className="rounded-2xl bg-slate-50 px-4 py-3">
+                        <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">
+                          Submitted
+                        </p>
+                        <p className="mt-1 font-semibold text-slate-950">
+                          {new Date(order.submittedAt).toLocaleDateString()}
+                        </p>
+                      </div>
+                    </div>
+
+                    <div className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-[var(--site-primary)]">
+                      <Eye className="h-4 w-4" />
+                      Open order details
+                    </div>
+                  </button>
+                ))
+              ) : (
+                <div className="rounded-[1.25rem] border border-dashed border-slate-200 bg-slate-50/80 px-5 py-8 text-sm text-slate-500">
+                  No linked orders were found for this customer yet.
+                </div>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {isAuditModalOpen && selectedAuditEntry && (
         <div

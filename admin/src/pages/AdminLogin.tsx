@@ -62,9 +62,6 @@ export const AdminLogin = () => {
             <h1 className="ui-section-title ui-display text-slate-950 sm:text-[2.2rem]">
               {APP_NAME} Admin
             </h1>
-            <p className="ui-body-copy text-slate-500">
-              Sign in with your admin username and password. Customer accounts cannot enter here.
-            </p>
           </div>
         </div>
 
