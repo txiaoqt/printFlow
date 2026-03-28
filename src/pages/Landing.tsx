@@ -82,7 +82,7 @@ export const Landing = () => {
               <div className="grid grid-cols-2 gap-3 sm:flex sm:items-center">
                 <Link
                   to="/create-order"
-                  className="ui-accent-copy col-span-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--site-primary)] px-5 py-3 text-base text-white shadow-lg shadow-blue-100 transition-all hover:bg-[var(--site-primary-strong)] sm:w-auto sm:px-8 sm:py-4"
+                  className="ui-accent-copy ui-brand-shadow col-span-2 flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--site-primary)] px-5 py-3 text-base text-white transition-all hover:bg-[var(--site-primary-strong)] sm:w-auto sm:px-8 sm:py-4"
                 >
                   Start Order
                   <ArrowRight className="h-5 w-5" />
@@ -115,7 +115,7 @@ export const Landing = () => {
                 {supportedInputs.map((type) => (
                   <div
                     key={type.label}
-                    className="ui-mobile-tile rounded-2xl border border-[var(--site-border)] bg-[var(--site-surface)] px-2.5 py-3 text-center shadow-sm shadow-blue-50 sm:px-3"
+                    className="ui-mobile-tile ui-brand-soft-shadow rounded-2xl border border-[var(--site-border)] bg-[var(--site-surface)] px-2.5 py-3 text-center sm:px-3"
                   >
                     <type.icon className="mx-auto h-5 w-5 text-[var(--site-primary)]" />
                     <p className="ui-accent-copy ui-caption-copy mt-2 leading-tight text-slate-600">
@@ -127,7 +127,7 @@ export const Landing = () => {
             </div>
           </div>
 
-          <div className="hidden rounded-[2rem] border border-[var(--site-border)] bg-[linear-gradient(135deg,#f8fbff_0%,#edf4ff_100%)] p-4 shadow-xl shadow-blue-50 lg:block sm:p-6">
+          <div className="ui-brand-soft-shadow hidden rounded-[2rem] border border-[var(--site-border)] bg-[linear-gradient(135deg,#f8fbff_0%,#edf4ff_100%)] p-4 lg:block sm:p-6">
             <div className="rounded-[1.6rem] border border-[var(--site-border)] bg-white p-4 sm:p-5">
               <div className="flex items-start justify-between gap-4">
                 <div>
@@ -138,7 +138,7 @@ export const Landing = () => {
                     A smoother path from upload to pickup
                   </h2>
                 </div>
-                <div className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[var(--site-primary)] text-white shadow-md shadow-blue-100 sm:h-12 sm:w-12">
+                <div className="ui-brand-chip-solid flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl sm:h-12 sm:w-12">
                   <CheckCircle className="h-6 w-6" />
                 </div>
               </div>
@@ -161,7 +161,7 @@ export const Landing = () => {
         </div>
       </section>
 
-      <section className="ui-mobile-surface rounded-[1.8rem] border border-[var(--site-border)] bg-white px-4 py-5 shadow-lg shadow-blue-50 lg:hidden">
+      <section className="ui-mobile-surface ui-brand-soft-shadow rounded-[1.8rem] border border-[var(--site-border)] bg-white px-4 py-5 lg:hidden">
         <div className="max-w-3xl space-y-2 px-1">
           <p className="ui-accent-kicker text-xs uppercase text-[var(--site-primary)]">
             Why Teams Use It
@@ -175,7 +175,7 @@ export const Landing = () => {
             {heroHighlights.map((item) => (
               <div
                 key={item}
-                className="ui-mobile-card flex items-start gap-3 rounded-[1.2rem] border border-[var(--site-border)] bg-white px-4 py-3.5 shadow-sm shadow-blue-50"
+                className="ui-mobile-card ui-brand-soft-shadow flex items-start gap-3 rounded-[1.2rem] border border-[var(--site-border)] bg-white px-4 py-3.5"
               >
                 <span className="mt-0.5 inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full bg-white text-xs font-black text-[var(--site-primary)] ring-1 ring-[var(--site-border)]">
                   +
@@ -204,9 +204,9 @@ export const Landing = () => {
           {quickBenefits.map((item) => (
             <div
               key={item.title}
-              className="ui-mobile-card-lg rounded-[1.6rem] border border-slate-200 bg-white p-5 shadow-lg shadow-slate-100"
+              className="ui-mobile-card-lg ui-surface-shadow rounded-[1.6rem] border border-[var(--site-border)] bg-white p-5"
             >
-              <div className="flex h-12 w-12 items-center justify-center rounded-2xl bg-indigo-50 text-indigo-600">
+              <div className="ui-brand-chip flex h-12 w-12 items-center justify-center rounded-2xl">
                 <item.icon className="h-6 w-6" />
               </div>
               <h3 className="ui-card-title ui-accent-copy mt-4 text-slate-900">{item.title}</h3>
@@ -216,7 +216,7 @@ export const Landing = () => {
         </div>
       </section>
 
-      <section className="ui-mobile-surface rounded-[2rem] border border-[var(--site-border)] bg-white p-6 shadow-xl shadow-blue-50 sm:p-8">
+      <section className="ui-mobile-surface ui-brand-soft-shadow rounded-[2rem] border border-[var(--site-border)] bg-white p-6 sm:p-8">
         <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_auto] lg:items-end">
           <div className="space-y-3">
             <div className="ui-accent-kicker inline-flex items-center gap-2 rounded-full border border-[var(--site-border)] bg-[var(--site-primary-soft)] px-3 py-1.5 text-xs uppercase text-[var(--site-primary)]">

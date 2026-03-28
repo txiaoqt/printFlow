@@ -10,9 +10,15 @@ import {
   User,
 } from 'lucide-react';
 import { Link, useLocation } from 'react-router-dom';
-import { APP_NAME, ORDER_STATUS_FLOW } from '../constants';
+import { APP_NAME } from '../constants';
+import {
+  CUSTOMER_ORDER_STATUS_FLOW,
+  getCustomerOrderProgressStatus,
+  getCustomerOrderStatusLabel,
+} from '../lib/orderStatusUi';
+import { getPaymentStatusBadgeClasses, getPaymentStatusLabel } from '../lib/paymentStatusUi';
 import { useApp } from '../store';
-import { Order, PaymentStatus } from '../types';
+import { Order } from '../types';
 import { cn, formatCurrency } from '../utils';
 
 export const OrderTracking = () => {
@@ -63,7 +69,11 @@ export const OrderTracking = () => {
     await performSearch(searchRef);
   };
 
-  const currentStatusIndex = foundOrder ? ORDER_STATUS_FLOW.indexOf(foundOrder.orderStatus) : -1;
+  const customerStatus = foundOrder ? getCustomerOrderStatusLabel(foundOrder) : '';
+  const currentProgressStatus = foundOrder ? getCustomerOrderProgressStatus(foundOrder) : null;
+  const currentStatusIndex = currentProgressStatus
+    ? CUSTOMER_ORDER_STATUS_FLOW.indexOf(currentProgressStatus)
+    : -1;
 
   return (
     <div className="ui-interaction-page mx-auto max-w-4xl space-y-8 px-1 py-4 sm:px-0 sm:space-y-12 sm:py-12">
@@ -75,19 +85,22 @@ export const OrderTracking = () => {
           </p>
         </div>
 
-        <form onSubmit={handleSearch} className="relative mx-auto flex max-w-lg flex-col gap-3 sm:block">
+        <form
+          onSubmit={handleSearch}
+          className="relative mx-auto flex max-w-lg flex-col gap-3 rounded-[1.5rem] border border-[var(--site-border)] bg-[var(--site-primary-soft)]/25 p-3 sm:block sm:border-0 sm:bg-transparent sm:p-0"
+        >
           <input
             type="text"
             value={searchRef}
             onChange={(event) => setSearchRef(event.target.value)}
             placeholder="PF-XXXXXXX"
-            className="w-full rounded-[1.5rem] border border-[var(--site-border)] bg-[var(--site-primary-soft)]/35 py-4 pl-12 pr-4 text-base font-black uppercase tracking-widest outline-none transition-all placeholder:normal-case placeholder:font-medium placeholder:tracking-normal focus:border-[var(--site-primary)] focus:ring-4 focus:ring-blue-100 sm:rounded-[2rem] sm:py-5 sm:pl-14 sm:pr-32 sm:text-lg"
+            className="ui-site-field w-full rounded-[1.25rem] border border-[var(--site-border)] bg-white py-4 pl-12 pr-4 text-base font-black uppercase tracking-widest placeholder:normal-case placeholder:font-medium placeholder:tracking-normal sm:rounded-[2rem] sm:bg-[var(--site-primary-soft)]/35 sm:py-5 sm:pl-14 sm:pr-32 sm:text-lg"
           />
           <Search className="absolute left-4 top-[1.15rem] h-5 w-5 text-slate-400 sm:left-5 sm:top-1/2 sm:h-6 sm:w-6 sm:-translate-y-1/2" />
           <button
             type="submit"
             disabled={isSearching}
-            className="ui-accent-copy w-full rounded-xl bg-[var(--site-primary)] px-6 py-3 text-white shadow-lg shadow-blue-100 transition-colors hover:bg-[var(--site-primary-strong)] disabled:opacity-60 sm:absolute sm:right-3 sm:top-1/2 sm:w-auto sm:-translate-y-1/2 sm:rounded-[1.5rem]"
+            className="ui-accent-copy ui-brand-shadow w-full rounded-xl bg-[var(--site-primary)] px-6 py-3 text-white transition-colors hover:bg-[var(--site-primary-strong)] disabled:opacity-60 sm:absolute sm:right-3 sm:top-1/2 sm:w-auto sm:-translate-y-1/2 sm:rounded-[1.5rem]"
           >
             {isSearching ? 'Searching...' : 'Track'}
           </button>
@@ -95,10 +108,13 @@ export const OrderTracking = () => {
 
         {guestReferences.length > 0 && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between gap-4">
+            <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-4">
               <p className="text-sm font-bold text-slate-700">Saved on this device</p>
               {!user && (
-                <Link to="/guest" className="text-xs font-bold text-[var(--site-primary)] hover:underline">
+                <Link
+                  to="/guest"
+                  className="text-xs font-bold text-[var(--site-primary)] hover:underline"
+                >
                   Create another guest order
                 </Link>
               )}
@@ -114,12 +130,14 @@ export const OrderTracking = () => {
                       setSearchRef(reference.referenceNumber);
                       void performSearch(reference.referenceNumber);
                     }}
-                    className="flex-1 text-left"
+                    className="flex-1 text-left min-w-0"
                   >
                     <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
                       Reference
                     </p>
-                    <p className="ui-metric text-sm text-slate-900">{reference.referenceNumber}</p>
+                    <p className="ui-metric break-words text-sm text-slate-900">
+                      {reference.referenceNumber}
+                    </p>
                     <p className="mt-1 text-xs text-slate-500">
                       Queue #{reference.queueNumber} | {formatCurrency(reference.estimatedTotal)}
                     </p>
@@ -155,19 +173,21 @@ export const OrderTracking = () => {
                       Current Status
                     </p>
                     <h3 className="text-xl font-black text-[var(--site-primary)] sm:text-2xl">
-                      {foundOrder.orderStatus}
+                      {customerStatus}
                     </h3>
                   </div>
                   <div className="space-y-1 text-left sm:text-right">
                     <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
                       Queue Number
                     </p>
-                    <p className="ui-metric text-3xl text-slate-900 sm:text-4xl">#{foundOrder.queueNumber}</p>
+                    <p className="ui-metric text-2xl text-slate-900 sm:text-4xl">
+                      #{foundOrder.queueNumber}
+                    </p>
                   </div>
                 </div>
 
                 <div className="space-y-4 sm:hidden">
-                  {ORDER_STATUS_FLOW.map((status, index) => (
+                  {CUSTOMER_ORDER_STATUS_FLOW.map((status, index) => (
                     <div key={status} className="flex items-start gap-3">
                       <div className="flex flex-col items-center">
                         <div
@@ -178,7 +198,7 @@ export const OrderTracking = () => {
                               : 'border-slate-200 bg-white',
                           )}
                         />
-                        {index < ORDER_STATUS_FLOW.length - 1 && (
+                        {index < CUSTOMER_ORDER_STATUS_FLOW.length - 1 && (
                           <div
                             className={cn(
                               'mt-2 h-7 w-0.5',
@@ -219,12 +239,12 @@ export const OrderTracking = () => {
                     style={{
                       width:
                         currentStatusIndex >= 0
-                          ? `${(currentStatusIndex / (ORDER_STATUS_FLOW.length - 1)) * 100}%`
+                          ? `${(currentStatusIndex / (CUSTOMER_ORDER_STATUS_FLOW.length - 1)) * 100}%`
                           : '0%',
                     }}
                   />
                   <div className="relative flex justify-between">
-                    {ORDER_STATUS_FLOW.map((status, index) => (
+                    {CUSTOMER_ORDER_STATUS_FLOW.map((status, index) => (
                       <div key={status} className="flex flex-col items-center gap-3">
                         <div
                           className={cn(
@@ -252,9 +272,9 @@ export const OrderTracking = () => {
                 <div className="grid grid-cols-1 gap-5 border-t border-slate-100 pt-6 sm:grid-cols-2 sm:gap-8 sm:pt-8">
                   <div className="space-y-1">
                     <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
-                      Submitted
+                      Received
                     </p>
-                    <p className="text-base font-black text-slate-700 sm:text-lg">
+                    <p className="break-words text-base font-black text-slate-700 sm:text-lg">
                       {new Date(foundOrder.submittedAt).toLocaleString()}
                     </p>
                   </div>
@@ -262,7 +282,7 @@ export const OrderTracking = () => {
                     <p className="text-xs font-bold uppercase tracking-widest text-slate-400">
                       Last Updated
                     </p>
-                    <p className="text-base font-black text-slate-700 sm:text-lg">
+                    <p className="break-words text-base font-black text-slate-700 sm:text-lg">
                       {new Date(foundOrder.updatedAt || foundOrder.submittedAt).toLocaleString()}
                     </p>
                   </div>
@@ -304,12 +324,10 @@ export const OrderTracking = () => {
                       <span
                         className={cn(
                           'rounded-full px-2 py-1 text-[10px] font-black uppercase',
-                          foundOrder.paymentStatus === PaymentStatus.PAID
-                            ? 'bg-green-100 text-green-700'
-                            : 'bg-amber-100 text-amber-700',
+                          getPaymentStatusBadgeClasses(foundOrder.paymentStatus),
                         )}
                       >
-                        {foundOrder.paymentStatus}
+                        {getPaymentStatusLabel(foundOrder.paymentStatus, { audience: 'customer' })}
                       </span>
                     </div>
                   </div>

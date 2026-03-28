@@ -1,23 +1,68 @@
 # PrintFlow
 
-PrintFlow is a print ordering and queue management app for walk-in guests, registered customers, and admin staff.
+PrintFlow now ships as two separate Vite apps in the same repository:
+
+- Customer portal at the repo root
+- Admin portal in [`admin/`](/c:/Users/Christopher%20x%20Angel/Documents/printFlow/admin)
+
+This keeps customer login and admin login on separate deployments in Vercel.
 
 ## Run locally
 
-1. Install dependencies:
+Customer portal:
+
+1. Install dependencies in the repo root:
    `npm install`
-2. Copy `.env.example` to `.env.local` and add your Supabase project URL and anon key.
-3. Run the app:
+2. Copy `.env.example` to `.env.local`.
+3. Set:
+   `VITE_SUPABASE_URL`
+   `VITE_SUPABASE_ANON_KEY`
+   `VITE_SUPABASE_STORAGE_KEY=printflow-customer-auth`
+4. Run:
+   `npm run dev`
+5. Open:
+   `http://localhost:5173`
+
+Admin portal:
+
+1. Copy [`admin/.env.example`](/c:/Users/Christopher%20x%20Angel/Documents/printFlow/admin/.env.example) to `admin/.env.local`.
+2. Set:
+   `VITE_SUPABASE_URL`
+   `VITE_SUPABASE_ANON_KEY`
+   `VITE_SUPABASE_STORAGE_KEY=printflow-admin-auth`
+3. From [`admin/`](/c:/Users/Christopher%20x%20Angel/Documents/printFlow/admin), run:
    `npm run dev`
 4. Open:
-   `http://localhost:5173`
+   `http://localhost:5174`
 
 ## Deploy on Vercel
 
-1. Import the repository into Vercel.
-2. Set `VITE_SUPABASE_URL` and `VITE_SUPABASE_ANON_KEY` in the Vercel project environment variables.
-3. Deploy with the default Vite build settings.
-4. The included [vercel.json](c:/Users/Christopher%20x%20Angel/Documents/printFlow/vercel.json) keeps React Router routes working on refresh and direct links.
+Create two separate Vercel projects from the same repository.
+
+Customer portal project:
+
+1. Root Directory: repository root
+2. Framework: Vite
+3. Env vars:
+   `VITE_SUPABASE_URL`
+   `VITE_SUPABASE_ANON_KEY`
+   `VITE_SUPABASE_STORAGE_KEY=printflow-customer-auth`
+4. [`vercel.json`](/c:/Users/Christopher%20x%20Angel/Documents/printFlow/vercel.json) keeps React Router routes working.
+
+Admin portal project:
+
+1. Root Directory: `admin`
+2. Framework: Vite
+3. Env vars:
+   `VITE_SUPABASE_URL`
+   `VITE_SUPABASE_ANON_KEY`
+   `VITE_SUPABASE_STORAGE_KEY=printflow-admin-auth`
+4. [`admin/vercel.json`](/c:/Users/Christopher%20x%20Angel/Documents/printFlow/admin/vercel.json) keeps the admin SPA routes working.
+
+Recommended setup:
+
+- Customer domain: `your-main-domain.com`
+- Admin domain or subdomain: `admin.your-main-domain.com`
 
 ## PWA support
 
@@ -35,7 +80,7 @@ PrintFlow is a print ordering and queue management app for walk-in guests, regis
    - auto-confirm email: enabled
 3. Run `supabase/printflow_schema.sql`.
 4. If you created the admin auth user after the first schema run, rerun `supabase/printflow_schema.sql` once so it can link the admin account.
-5. Sign in through the app using the admin tab on the login screen:
+5. Sign in through the separate admin portal:
    - username: `printflow admin`
    - password: `printflow_admin`
 6. If you previously used an older experimental PrintFlow database layout, reset the project database in Supabase before running the consolidated schema.
@@ -46,3 +91,5 @@ PrintFlow is a print ordering and queue management app for walk-in guests, regis
 - If those env vars are missing, the app stays unconfigured and no live data can load.
 - Guest reference numbers are saved in local storage on the same device for better tracking UX.
 - Admin audit logs are stored in `public.admin_audit_logs`.
+- Customer login only accepts customer accounts.
+- Admin login now lives only in [`admin/`](/c:/Users/Christopher%20x%20Angel/Documents/printFlow/admin).

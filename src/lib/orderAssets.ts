@@ -3,6 +3,8 @@ import { SubmissionFileEntry } from '../types';
 
 export const ORDER_SUBMISSIONS_BUCKET = 'printflow-order-files';
 export const PAYMENT_PROOFS_BUCKET = 'printflow-payment-proofs';
+const BROWSER_PREVIEWABLE_EXTENSIONS = ['gif', 'jpeg', 'jpg', 'pdf', 'png', 'svg', 'txt', 'webp'];
+const OFFICE_PREVIEWABLE_EXTENSIONS = ['doc', 'docx', 'ppt', 'pptx', 'xls', 'xlsx'];
 
 export function isHttpUrl(value: string | undefined | null) {
   return Boolean(value && /^https?:\/\//i.test(value));
@@ -15,6 +17,10 @@ export function getAssetExtension(name: string) {
 }
 
 export function isPreviewableAsset(asset: SubmissionFileEntry | undefined) {
+  return isBrowserPreviewableAsset(asset) || isOfficePreviewableAsset(asset);
+}
+
+export function isBrowserPreviewableAsset(asset: SubmissionFileEntry | undefined) {
   if (!asset) {
     return false;
   }
@@ -24,7 +30,35 @@ export function isPreviewableAsset(asset: SubmissionFileEntry | undefined) {
   }
 
   const extension = getAssetExtension(asset.name || asset.path || asset.url || '');
-  return ['gif', 'jpeg', 'jpg', 'pdf', 'png', 'svg', 'txt', 'webp'].includes(extension);
+  return BROWSER_PREVIEWABLE_EXTENSIONS.includes(extension);
+}
+
+export function isOfficePreviewableAsset(asset: SubmissionFileEntry | undefined) {
+  if (!asset) {
+    return false;
+  }
+
+  const extension = getAssetExtension(asset.name || asset.path || asset.url || '');
+  return OFFICE_PREVIEWABLE_EXTENSIONS.includes(extension);
+}
+
+export function isDirectlyPrintableAsset(asset: SubmissionFileEntry | undefined) {
+  return isBrowserPreviewableAsset(asset);
+}
+
+export function buildAssetPreviewUrl(
+  asset: SubmissionFileEntry | undefined,
+  resolvedUrl: string | null | undefined,
+) {
+  if (!asset || !resolvedUrl) {
+    return resolvedUrl ?? '';
+  }
+
+  if (isOfficePreviewableAsset(asset)) {
+    return `https://view.officeapps.live.com/op/embed.aspx?src=${encodeURIComponent(resolvedUrl)}`;
+  }
+
+  return resolvedUrl;
 }
 
 export function createPaymentProofAsset(value: string | undefined | null): SubmissionFileEntry | undefined {

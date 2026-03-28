@@ -24,7 +24,7 @@ export const OrderConfirmation = () => {
         className="ui-mobile-surface overflow-hidden rounded-[2rem] border border-[var(--site-border)] bg-white shadow-[0_24px_70px_-40px_rgba(53,106,246,0.35)] sm:rounded-[3rem]"
       >
         <div className="space-y-4 bg-[linear-gradient(135deg,#f8fbff_0%,#eef5ff_100%)] p-5 text-center sm:space-y-6 sm:p-8 lg:p-12">
-          <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[var(--site-primary)] shadow-lg shadow-blue-100 sm:h-20 sm:w-20">
+          <div className="ui-brand-shadow mx-auto flex h-16 w-16 items-center justify-center rounded-full bg-[var(--site-primary)] sm:h-20 sm:w-20">
             <CheckCircle className="h-8 w-8 text-white sm:h-10 sm:w-10" />
           </div>
           <div className="space-y-2">
@@ -97,7 +97,7 @@ export const OrderConfirmation = () => {
 
           <div className="ui-mobile-card-lg grid grid-cols-1 gap-4 rounded-[1.5rem] border border-[var(--site-border)] bg-[linear-gradient(135deg,#f9fbff_0%,#eef5ff_100%)] p-5 sm:gap-8 sm:rounded-3xl sm:p-8 md:grid-cols-3">
             <div className="flex items-center gap-4">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[var(--site-primary)] shadow-sm shadow-blue-50">
+              <div className="ui-brand-soft-shadow flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[var(--site-primary)]">
                 <Printer className="h-5 w-5" />
               </div>
               <div>
@@ -108,7 +108,7 @@ export const OrderConfirmation = () => {
               </div>
             </div>
             <div className="flex items-center gap-4">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[var(--site-primary)] shadow-sm shadow-blue-50">
+              <div className="ui-brand-soft-shadow flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[var(--site-primary)]">
                 <CreditCard className="h-5 w-5" />
               </div>
               <div>
@@ -117,7 +117,7 @@ export const OrderConfirmation = () => {
               </div>
             </div>
             <div className="flex items-center gap-4">
-              <div className="flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[var(--site-primary)] shadow-sm shadow-blue-50">
+              <div className="ui-brand-soft-shadow flex h-10 w-10 items-center justify-center rounded-xl bg-white text-[var(--site-primary)]">
                 <Clock className="h-5 w-5" />
               </div>
               <div>
@@ -171,7 +171,7 @@ export const OrderConfirmation = () => {
             <Link
               to="/track"
               state={{ referenceNumber: order.referenceNumber }}
-              className="ui-accent-copy flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[var(--site-primary)] px-8 py-4 text-center text-white shadow-lg shadow-blue-100 transition-colors hover:bg-[var(--site-primary-strong)]"
+              className="ui-accent-copy ui-brand-shadow flex flex-1 items-center justify-center gap-2 rounded-2xl bg-[var(--site-primary)] px-8 py-4 text-center text-white transition-colors hover:bg-[var(--site-primary-strong)]"
             >
               <History className="h-5 w-5" />
               Track Order

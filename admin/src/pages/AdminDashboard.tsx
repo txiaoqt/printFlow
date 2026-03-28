@@ -1,30 +1,38 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import {
+  ChevronDown,
   CreditCard,
   Download,
   Eye,
   ExternalLink,
   FileImage,
   FileText,
+  History,
+  Maximize2,
   RefreshCw,
   Search,
   Settings,
-  ShieldCheck,
   ShoppingBag,
   SlidersHorizontal,
   Users,
+  X,
 } from 'lucide-react';
-import { APP_NAME } from '../constants';
 import { useApp } from '../store';
 import {
+  buildAssetPreviewUrl,
   getAssetExtension,
+  isDirectlyPrintableAsset,
   isPreviewableAsset,
   resolveStoredAssetUrl,
-} from '../lib/orderAssets';
-import { isSupabaseConfigured, supabase } from '../lib/supabase';
+} from '@shared/lib/orderAssets';
 import {
-  AdminAuditLog,
-  BranchRecord,
+  getPaymentStatusBadgeClasses,
+  getPaymentStatusLabel,
+  getPaymentStatusSelectedClasses,
+} from '@shared/lib/paymentStatusUi';
+import { getAdminOrderStatus } from '@shared/lib/orderStatusUi';
+import { isSupabaseConfigured, supabase } from '@shared/lib/supabase';
+import {
   CatalogOption,
   CustomerRecord,
   Order,
@@ -34,8 +42,10 @@ import {
   PaymentStatus,
   SubmissionFileEntry,
   SubmissionType,
-} from '../types';
-import { cn, formatCurrency } from '../utils';
+  AdminAuditLog,
+} from '@shared/types';
+import { cn, formatCurrency } from '@shared/utils';
+import { buildAuditTrailEntry, type AuditTrailEntry } from '../lib/auditTrail';
 
 type AdminTab = 'orders' | 'queue' | 'payments' | 'customers' | 'settings' | 'audit';
 
@@ -47,15 +57,6 @@ type PaymentMethodForm = {
   accountNumber: string;
   qrPayload: string;
   detailsJson: string;
-};
-
-type BranchForm = {
-  slug: string;
-  name: string;
-  address: string;
-  contactNumber: string;
-  email: string;
-  metadataJson: string;
 };
 
 type OptionForm = {
@@ -80,11 +81,11 @@ type AdminUiState = {
 
 const tabs: Array<{ id: AdminTab; icon: React.ElementType; label: string }> = [
   { id: 'orders', icon: ShoppingBag, label: 'Orders' },
-  { id: 'queue', icon: SlidersHorizontal, label: 'Queue' },
+  { id: 'queue', icon: SlidersHorizontal, label: 'Job Batch' },
   { id: 'payments', icon: CreditCard, label: 'Payments' },
   { id: 'customers', icon: Users, label: 'Customers' },
   { id: 'settings', icon: Settings, label: 'Settings' },
-  { id: 'audit', icon: ShieldCheck, label: 'Audit Trail' },
+  { id: 'audit', icon: History, label: 'Audit Trail' },
 ];
 
 const tabGroups: Array<{ label: string; tabs: typeof tabs }> = [
@@ -94,24 +95,26 @@ const tabGroups: Array<{ label: string; tabs: typeof tabs }> = [
   },
   {
     label: 'Management',
-    tabs: tabs.filter((tab) => tab.id === 'customers' || tab.id === 'settings'),
-  },
-  {
-    label: 'Security',
-    tabs: tabs.filter((tab) => tab.id === 'audit'),
+    tabs: tabs.filter(
+      (tab) => tab.id === 'customers' || tab.id === 'settings' || tab.id === 'audit',
+    ),
   },
 ];
 
-const orderStatuses = [
-  OrderStatus.SUBMITTED,
-  OrderStatus.UNDER_REVIEW,
+const orderFilterStatuses = [
   OrderStatus.PENDING_PAYMENT,
   OrderStatus.PENDING_VERIFICATION,
-  OrderStatus.READY_TO_PRINT,
   OrderStatus.PRINTING,
   OrderStatus.READY_FOR_PICKUP,
   OrderStatus.COMPLETED,
   OrderStatus.CANCELLED,
+];
+
+const paymentStatuses = [
+  PaymentStatus.UNPAID,
+  PaymentStatus.PENDING_VERIFICATION,
+  PaymentStatus.PAID,
+  PaymentStatus.REJECTED,
 ];
 
 const optionGroups: Array<{ code: CatalogOption['groupCode']; label: string }> = [
@@ -124,37 +127,10 @@ const optionGroups: Array<{ code: CatalogOption['groupCode']; label: string }> =
 
 const ADMIN_UI_STORAGE_KEY = 'printflow.admin.ui-state.v1';
 
-const queueColumns = [
-  {
-    description: 'New jobs and orders currently being checked by staff.',
-    emptyState: 'No orders waiting for review right now.',
-    label: 'Review',
-    statuses: [OrderStatus.SUBMITTED, OrderStatus.UNDER_REVIEW],
-  },
-  {
-    description: 'Orders that need customer payment or payment confirmation.',
-    emptyState: 'No orders are waiting for payment right now.',
-    label: 'Payment',
-    statuses: [OrderStatus.PENDING_PAYMENT, OrderStatus.PENDING_VERIFICATION],
-  },
-  {
-    description: 'Paid jobs that are cleared for printing or already in production.',
-    emptyState: 'Nothing is in production right now.',
-    label: 'Production',
-    statuses: [OrderStatus.READY_TO_PRINT, OrderStatus.PRINTING],
-  },
-  {
-    description: 'Finished jobs waiting to be handed over to the customer.',
-    emptyState: 'No orders are ready for pickup right now.',
-    label: 'Release',
-    statuses: [OrderStatus.READY_FOR_PICKUP],
-  },
-];
-
 const Banner: React.FC<{ text: string; tone: 'amber' | 'green' | 'red' }> = ({ text, tone }) => (
   <div
     className={cn(
-      'rounded-2xl px-4 py-3 text-sm font-medium',
+      'ui-secondary-copy rounded-2xl px-4 py-3 font-medium',
       tone === 'amber' && 'border border-amber-100 bg-amber-50 text-amber-700',
       tone === 'green' && 'border border-emerald-100 bg-emerald-50 text-emerald-700',
       tone === 'red' && 'border border-red-100 bg-red-50 text-red-600',
@@ -175,7 +151,7 @@ const SearchBox: React.FC<{
       value={value}
       onChange={(event) => onChange(event.target.value)}
       placeholder={placeholder}
-      className="w-full rounded-2xl border border-slate-200 bg-white py-3 pl-11 pr-4 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+      className="ui-site-field ui-label-copy w-full rounded-2xl border border-slate-200 bg-white py-3 pl-11 pr-4"
     />
   </div>
 );
@@ -188,7 +164,7 @@ const FilterChip: React.FC<{ active: boolean; label: string; onClick: () => void
   <button
     onClick={onClick}
     className={cn(
-      'whitespace-nowrap rounded-xl border px-4 py-2 text-xs font-bold transition-all',
+      'ui-accent-copy whitespace-nowrap rounded-xl border px-4 py-2 text-xs font-bold transition-all',
       active
         ? 'border-indigo-600 bg-indigo-600 text-white'
         : 'border-slate-200 bg-white text-slate-500 hover:border-indigo-200',
@@ -198,18 +174,28 @@ const FilterChip: React.FC<{ active: boolean; label: string; onClick: () => void
   </button>
 );
 
-const MiniStat: React.FC<{ label: string; value: string }> = ({ label, value }) => (
-  <div className="rounded-[1.5rem] border border-slate-200 bg-white px-4 py-3 shadow-sm shadow-slate-100/60 sm:rounded-[1.75rem] sm:px-5 sm:py-4">
-    <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">{label}</p>
-    <p className="mt-1.5 text-base font-black text-slate-900 sm:mt-2 sm:text-lg">{value}</p>
-  </div>
-);
+function getAllowedOrderStatuses(paymentStatus: PaymentStatus) {
+  if (paymentStatus === PaymentStatus.UNPAID || paymentStatus === PaymentStatus.REJECTED) {
+    return [OrderStatus.PENDING_PAYMENT, OrderStatus.CANCELLED];
+  }
+
+  if (paymentStatus === PaymentStatus.PENDING_VERIFICATION) {
+    return [OrderStatus.PENDING_VERIFICATION];
+  }
+
+  return [
+    OrderStatus.UNDER_REVIEW,
+    OrderStatus.PRINTING,
+    OrderStatus.READY_FOR_PICKUP,
+    OrderStatus.COMPLETED,
+  ];
+}
 
 function parseJsonObject(value: string) {
   if (!value.trim()) return {};
   const parsed = JSON.parse(value);
   if (!parsed || Array.isArray(parsed) || typeof parsed !== 'object') {
-    throw new Error('JSON field must be an object.');
+    throw new Error('Details must be saved as a simple object.');
   }
   return parsed as Record<string, unknown>;
 }
@@ -257,7 +243,11 @@ function getInitialAdminUiState(): AdminUiState {
       customerSearch:
         typeof parsed.customerSearch === 'string' ? parsed.customerSearch : fallback.customerSearch,
       optionGroupFilter,
-      orderFilter: typeof parsed.orderFilter === 'string' ? parsed.orderFilter : fallback.orderFilter,
+      orderFilter:
+        typeof parsed.orderFilter === 'string' &&
+        (parsed.orderFilter === 'all' || orderFilterStatuses.includes(parsed.orderFilter as OrderStatus))
+          ? parsed.orderFilter
+          : fallback.orderFilter,
       orderSearch: typeof parsed.orderSearch === 'string' ? parsed.orderSearch : fallback.orderSearch,
       paymentFilter:
         typeof parsed.paymentFilter === 'string' ? parsed.paymentFilter : fallback.paymentFilter,
@@ -297,252 +287,6 @@ function isImageDocument(asset: SubmissionFileEntry) {
 
   const extension = getAssetExtension(asset.name || asset.path || asset.url || '');
   return ['gif', 'jpeg', 'jpg', 'png', 'svg', 'webp'].includes(extension);
-}
-
-function formatDateTime(value: string | undefined) {
-  if (!value) {
-    return 'N/A';
-  }
-
-  return new Date(value).toLocaleString();
-}
-
-function isObjectRecord(value: unknown): value is Record<string, unknown> {
-  return Boolean(value) && typeof value === 'object' && !Array.isArray(value);
-}
-
-function formatAuditFieldLabel(field: string) {
-  const labels: Record<string, string> = {
-    account_name: 'account name',
-    account_number: 'account number',
-    admin_notes: 'admin notes',
-    amount: 'amount',
-    code: 'code',
-    contact_number: 'contact number',
-    display_name: 'display name',
-    email: 'email',
-    estimated_total: 'estimated total',
-    full_name: 'customer name',
-    instructions: 'instructions',
-    is_active: 'active status',
-    label: 'label',
-    method_code: 'payment method',
-    name: 'name',
-    order_status_code: 'order status',
-    payment_method_code: 'payment method',
-    payment_status_code: 'payment status',
-    qr_payload: 'QR code',
-    reference_number: 'reference number',
-    slug: 'branch slug',
-    status_code: 'status',
-    username: 'username',
-  };
-
-  return labels[field] ?? formatCode(field).toLowerCase();
-}
-
-function getAuditSubjectLabel(record: Record<string, unknown> | null) {
-  if (!record) {
-    return '';
-  }
-
-  const candidates = [
-    'reference_number',
-    'display_name',
-    'full_name',
-    'customer_name',
-    'label',
-    'name',
-    'username',
-    'code',
-    'slug',
-    'email',
-  ];
-
-  for (const key of candidates) {
-    const value = record[key];
-    if (typeof value === 'string' && value.trim()) {
-      return value.trim();
-    }
-  }
-
-  return '';
-}
-
-function getChangedAuditFields(before: Record<string, unknown>, after: Record<string, unknown>) {
-  const ignoredFields = new Set([
-    'admin_account_id',
-    'created_at',
-    'id',
-    'last_login_at',
-    'profile_id',
-    'updated_at',
-  ]);
-
-  return Array.from(new Set([...Object.keys(before), ...Object.keys(after)]))
-    .filter((field) => !ignoredFields.has(field))
-    .filter((field) => JSON.stringify(before[field]) !== JSON.stringify(after[field]))
-    .map(formatAuditFieldLabel);
-}
-
-function getAuditHighlights(log: AdminAuditLog) {
-  const details = isObjectRecord(log.details) ? log.details : null;
-
-  if (!details) {
-    return [] as string[];
-  }
-
-  if (log.action === 'linked') {
-    return [details.display_name, details.username, details.email]
-      .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
-      .slice(0, 3);
-  }
-
-  const before = isObjectRecord(details.before) ? details.before : null;
-  const after = isObjectRecord(details.after) ? details.after : null;
-
-  if (before && after) {
-    return getChangedAuditFields(before, after).slice(0, 4);
-  }
-
-  const record = after ?? before;
-  if (!record) {
-    return [];
-  }
-
-  const subject = getAuditSubjectLabel(record);
-  const extra = ['status_code', 'order_status_code', 'payment_status_code']
-    .map((key) => record[key])
-    .filter((value): value is string => typeof value === 'string' && value.trim().length > 0)
-    .map((value) => formatCode(value).trim());
-
-  return [subject, ...extra].filter(Boolean).slice(0, 3);
-}
-
-function getAuditSummary(log: AdminAuditLog) {
-  const details = isObjectRecord(log.details) ? log.details : null;
-  const actor = log.adminDisplayName || log.adminUsername || 'Admin';
-  const entityLabel = formatCode(log.entityType).toLowerCase();
-  const highlights = getAuditHighlights(log);
-
-  if (details && typeof details.event === 'string' && details.event.trim()) {
-    return {
-      description: `${actor} activity was recorded for ${entityLabel}.`,
-      highlights,
-      title: details.event.trim(),
-    };
-  }
-
-  const before = details && isObjectRecord(details.before) ? details.before : null;
-  const after = details && isObjectRecord(details.after) ? details.after : null;
-  const subject = getAuditSubjectLabel(after ?? before);
-
-  if (log.action === 'insert') {
-    return {
-      description: `${actor} created a new ${entityLabel} entry.`,
-      highlights,
-      title: subject ? `Created ${subject}` : `Created ${entityLabel}`,
-    };
-  }
-
-  if (log.action === 'update') {
-    return {
-      description:
-        highlights.length > 0
-          ? `${actor} updated ${highlights.join(', ')}.`
-          : `${actor} updated this ${entityLabel} record.`,
-      highlights,
-      title: subject ? `Updated ${subject}` : `Updated ${entityLabel}`,
-    };
-  }
-
-  if (log.action === 'delete') {
-    return {
-      description: `${actor} removed this ${entityLabel} entry.`,
-      highlights,
-      title: subject ? `Removed ${subject}` : `Removed ${entityLabel}`,
-    };
-  }
-
-  if (log.action === 'linked') {
-    return {
-      description: `${actor} linked this admin account to the authentication record.`,
-      highlights,
-      title: subject ? `Linked ${subject}` : 'Linked admin account',
-    };
-  }
-
-  return {
-    description: `${actor} recorded ${formatCode(log.action).toLowerCase()} activity.`,
-    highlights,
-    title: `${formatCode(log.action)} ${entityLabel}`,
-  };
-}
-
-function getQueueAction(order: Order) {
-  if (order.orderStatus === OrderStatus.SUBMITTED) {
-    return {
-      helper: 'Start checking the job details and instructions.',
-      label: 'Start Review',
-      updates: { orderStatus: OrderStatus.UNDER_REVIEW } as Partial<Order>,
-    };
-  }
-
-  if (order.orderStatus === OrderStatus.UNDER_REVIEW) {
-    return {
-      helper: 'Move this job to the payment stage.',
-      label: 'Request Payment',
-      updates: { orderStatus: OrderStatus.PENDING_PAYMENT } as Partial<Order>,
-    };
-  }
-
-  if (order.orderStatus === OrderStatus.PENDING_PAYMENT) {
-    return {
-      helper: 'Customer has paid or payment is now being checked.',
-      label: 'Await Verification',
-      updates: {
-        orderStatus: OrderStatus.PENDING_VERIFICATION,
-        paymentStatus: PaymentStatus.PENDING_VERIFICATION,
-      } as Partial<Order>,
-    };
-  }
-
-  if (order.orderStatus === OrderStatus.PENDING_VERIFICATION) {
-    return {
-      helper: 'Payment is good and this order can enter production.',
-      label: 'Approve for Print',
-      updates: {
-        orderStatus: OrderStatus.READY_TO_PRINT,
-        paymentStatus: PaymentStatus.PAID,
-      } as Partial<Order>,
-    };
-  }
-
-  if (order.orderStatus === OrderStatus.READY_TO_PRINT) {
-    return {
-      helper: 'Start the printing or finishing work now.',
-      label: 'Start Printing',
-      updates: { orderStatus: OrderStatus.PRINTING } as Partial<Order>,
-    };
-  }
-
-  if (order.orderStatus === OrderStatus.PRINTING) {
-    return {
-      helper: 'The order is finished and ready to be claimed.',
-      label: 'Ready for Pickup',
-      updates: { orderStatus: OrderStatus.READY_FOR_PICKUP } as Partial<Order>,
-    };
-  }
-
-  if (order.orderStatus === OrderStatus.READY_FOR_PICKUP) {
-    return {
-      helper: 'Close the job after the customer receives it.',
-      label: 'Complete Order',
-      updates: { orderStatus: OrderStatus.COMPLETED } as Partial<Order>,
-    };
-  }
-
-  return null;
 }
 
 function mapPaymentMethodRow(row: any): PaymentMethodOption {
@@ -598,13 +342,13 @@ export const AdminDashboard = () => {
   const [paymentFilter, setPaymentFilter] = useState(initialUiState.paymentFilter);
   const [optionGroupFilter, setOptionGroupFilter] =
     useState<CatalogOption['groupCode']>(initialUiState.optionGroupFilter);
+  const [selectedAuditLogId, setSelectedAuditLogId] = useState('');
 
   const [customers, setCustomers] = useState<CustomerRecord[]>([]);
   const [payments, setPayments] = useState<PaymentRecord[]>([]);
-  const [branches, setBranches] = useState<BranchRecord[]>([]);
+  const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
   const [paymentMethods, setPaymentMethods] = useState<PaymentMethodOption[]>([]);
   const [printOptions, setPrintOptions] = useState<CatalogOption[]>([]);
-  const [auditLogs, setAuditLogs] = useState<AdminAuditLog[]>([]);
 
   const [paymentMethodForm, setPaymentMethodForm] = useState<PaymentMethodForm>({
     accountName: '',
@@ -615,14 +359,6 @@ export const AdminDashboard = () => {
     label: '',
     qrPayload: '',
   });
-  const [branchForm, setBranchForm] = useState<BranchForm>({
-    address: '',
-    contactNumber: '',
-    email: '',
-    metadataJson: '{}',
-    name: '',
-    slug: '',
-  });
   const [optionForm, setOptionForm] = useState<OptionForm>({
     code: '',
     description: '',
@@ -632,7 +368,6 @@ export const AdminDashboard = () => {
     pricingJson: '{}',
   });
   const [editingPaymentMethodId, setEditingPaymentMethodId] = useState('');
-  const [editingBranchId, setEditingBranchId] = useState('');
   const [editingOptionId, setEditingOptionId] = useState('');
 
   const [isLoading, setIsLoading] = useState(false);
@@ -642,6 +377,9 @@ export const AdminDashboard = () => {
   const [assetPreviewUrl, setAssetPreviewUrl] = useState('');
   const [documentError, setDocumentError] = useState('');
   const [isResolvingDocument, setIsResolvingDocument] = useState(false);
+  const [isOrderModalOpen, setIsOrderModalOpen] = useState(false);
+  const [isPreviewExpanded, setIsPreviewExpanded] = useState(false);
+  const [isStatusMenuOpen, setIsStatusMenuOpen] = useState(false);
   const [previewDocumentId, setPreviewDocumentId] = useState('');
 
   const selectedOrder = useMemo(
@@ -654,6 +392,33 @@ export const AdminDashboard = () => {
       setOrderNotes(selectedOrder.adminNotes ?? '');
     }
   }, [selectedOrder]);
+
+  useEffect(() => {
+    if (!feedback) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setFeedback('');
+    }, 2000);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [feedback]);
+
+  useEffect(() => {
+    if (typeof document === 'undefined' || (!isOrderModalOpen && !isPreviewExpanded)) {
+      return;
+    }
+
+    const previousOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+
+    return () => {
+      document.body.style.overflow = previousOverflow;
+    };
+  }, [isOrderModalOpen, isPreviewExpanded]);
 
   useEffect(() => {
     if (typeof window === 'undefined') {
@@ -684,6 +449,12 @@ export const AdminDashboard = () => {
   ]);
 
   useEffect(() => {
+    if (selectedAuditLogId && !auditLogs.some((log) => log.id === selectedAuditLogId)) {
+      setSelectedAuditLogId('');
+    }
+  }, [auditLogs, selectedAuditLogId]);
+
+  useEffect(() => {
     if (appMode === 'supabase') {
       void loadAdminData();
     }
@@ -694,14 +465,13 @@ export const AdminDashboard = () => {
     setIsLoading(true);
     setError('');
     try {
-      const [customerRows, paymentRows, auditRows, branchRows, paymentMethodRows, optionRows] =
+      const [customerRows, paymentRows, paymentMethodRows, optionRows, auditRows] =
         await Promise.all([
           supabase.from('admin_customer_overview').select('*').order('last_order_at', { ascending: false }),
           supabase.from('admin_payment_overview').select('*').order('created_at', { ascending: false }),
-          supabase.from('admin_audit_overview').select('*').order('created_at', { ascending: false }).limit(50),
-          supabase.from('branches').select('*').order('name', { ascending: true }),
           supabase.from('payment_methods').select('*').order('sort_order', { ascending: true }),
           supabase.from('print_option_values').select('*').order('sort_order', { ascending: true }),
+          supabase.from('admin_audit_overview').select('*').order('created_at', { ascending: false }).limit(24),
         ]);
 
       await refreshOrders();
@@ -709,18 +479,16 @@ export const AdminDashboard = () => {
       if (
         customerRows.error ||
         paymentRows.error ||
-        auditRows.error ||
-        branchRows.error ||
         paymentMethodRows.error ||
-        optionRows.error
+        optionRows.error ||
+        auditRows.error
       ) {
         throw new Error(
           customerRows.error?.message ||
             paymentRows.error?.message ||
-            auditRows.error?.message ||
-            branchRows.error?.message ||
             paymentMethodRows.error?.message ||
             optionRows.error?.message ||
+            auditRows.error?.message ||
             'Unable to load admin data.',
         );
       }
@@ -757,6 +525,8 @@ export const AdminDashboard = () => {
           verifiedBy: row.verified_by_name ?? undefined,
         })),
       );
+      setPaymentMethods((paymentMethodRows.data ?? []).map(mapPaymentMethodRow));
+      setPrintOptions((optionRows.data ?? []).map(mapCatalogOptionRow));
       setAuditLogs(
         (auditRows.data ?? []).map((row: any) => ({
           action: row.action,
@@ -764,26 +534,11 @@ export const AdminDashboard = () => {
           adminUsername: row.admin_username ?? undefined,
           createdAt: row.created_at,
           details: row.details ?? undefined,
-          entityId: row.entity_id ?? '',
-          entityType: row.entity_type ?? '',
+          entityId: row.entity_id,
+          entityType: row.entity_type,
           id: row.id,
         })),
       );
-      setBranches(
-        (branchRows.data ?? []).map((row: any) => ({
-          address: row.address ?? undefined,
-          contactNumber: row.contact_number ?? undefined,
-          email: row.email ?? undefined,
-          id: row.id,
-          isActive: Boolean(row.is_active),
-          isDefault: Boolean(row.is_default),
-          metadata: row.metadata ?? {},
-          name: row.name,
-          slug: row.slug,
-        })),
-      );
-      setPaymentMethods((paymentMethodRows.data ?? []).map(mapPaymentMethodRow));
-      setPrintOptions((optionRows.data ?? []).map(mapCatalogOptionRow));
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Unable to load admin data.');
     } finally {
@@ -798,7 +553,7 @@ export const AdminDashboard = () => {
       order.customerName.toLowerCase().includes(keyword) ||
       order.referenceNumber.toLowerCase().includes(keyword) ||
       (order.customerEmail || '').toLowerCase().includes(keyword);
-    const matchesStatus = orderFilter === 'all' || order.orderStatus === orderFilter;
+    const matchesStatus = orderFilter === 'all' || getAdminOrderStatus(order) === orderFilter;
     return matchesSearch && matchesStatus;
   });
 
@@ -825,6 +580,33 @@ export const AdminDashboard = () => {
   const filteredOptions = printOptions.filter((option) => option.groupCode === optionGroupFilter);
 
   const pendingPaymentsCount = payments.filter((item) => item.statusCode !== 'paid').length;
+  const jobBatchGroups = useMemo(() => {
+    const groups = new Map<string, Order[]>();
+
+    for (const order of orders) {
+      if (
+        order.paymentStatus !== PaymentStatus.PAID ||
+        order.orderStatus === OrderStatus.COMPLETED ||
+        order.orderStatus === OrderStatus.CANCELLED
+      ) {
+        continue;
+      }
+
+      const batchLabel =
+        order.settings.paperSize || order.settings.paperSizeCode || 'Unspecified Paper Size';
+      const currentGroup = groups.get(batchLabel) ?? [];
+      currentGroup.push(order);
+      groups.set(batchLabel, currentGroup);
+    }
+
+    return Array.from(groups.entries())
+      .map(([label, items]) => ({
+        items: items.sort((left, right) => left.queueNumber - right.queueNumber),
+        label,
+      }))
+      .sort((left, right) => left.label.localeCompare(right.label));
+  }, [orders]);
+  const totalJobBatchOrders = jobBatchGroups.reduce((sum, group) => sum + group.items.length, 0);
   const selectedOrderDocuments = useMemo<OrderDocumentRecord[]>(() => {
     if (!selectedOrder) {
       return [];
@@ -873,11 +655,20 @@ export const AdminDashboard = () => {
 
   const activePreviewDocument =
     selectedOrderDocuments.find((document) => document.id === previewDocumentId) ?? null;
+  const selectedAuditLog = auditLogs.find((log) => log.id === selectedAuditLogId) ?? null;
+  const selectedAuditEntry: AuditTrailEntry | null = selectedAuditLog
+    ? buildAuditTrailEntry(selectedAuditLog)
+    : null;
 
   useEffect(() => {
     setAssetPreviewUrl('');
     setDocumentError('');
+    setIsPreviewExpanded(false);
     setPreviewDocumentId('');
+
+    if (!isOrderModalOpen) {
+      return;
+    }
 
     const initialPreviewableDocument = selectedOrderDocuments.find((document) =>
       isPreviewableAsset(document.asset),
@@ -886,7 +677,7 @@ export const AdminDashboard = () => {
     if (initialPreviewableDocument) {
       void handlePreviewDocument(initialPreviewableDocument);
     }
-  }, [selectedOrderId, selectedOrderDocuments]);
+  }, [isOrderModalOpen, selectedOrderId, selectedOrderDocuments]);
 
   async function saveOrder(orderId: string, updates: Parameters<typeof updateOrder>[1]) {
     setIsSaving(true);
@@ -899,6 +690,80 @@ export const AdminDashboard = () => {
     setFeedback('Order updated successfully.');
     await loadAdminData();
     setIsSaving(false);
+  }
+
+  function openOrderModal(orderId: string) {
+    setSelectedOrderId(orderId);
+    setIsOrderModalOpen(true);
+    setIsStatusMenuOpen(false);
+  }
+
+  function closeOrderModal() {
+    setIsOrderModalOpen(false);
+    setIsPreviewExpanded(false);
+    setIsStatusMenuOpen(false);
+  }
+
+  function renderPreviewSurface(expanded = false) {
+    const frameHeightClass = expanded ? 'h-[78vh]' : 'h-[320px] sm:h-[560px]';
+    const placeholderHeightClass = expanded ? 'h-[78vh]' : 'h-[260px] sm:h-[420px]';
+    const imageClass = expanded
+      ? 'h-[78vh] w-full object-contain'
+      : 'max-h-[320px] w-full object-contain sm:max-h-[560px]';
+
+    if (isResolvingDocument) {
+      return (
+        <div
+          className={cn(
+            'flex items-center justify-center rounded-[1.25rem] border border-dashed border-slate-200 bg-white px-4 text-center text-sm font-medium text-slate-500',
+            placeholderHeightClass,
+          )}
+        >
+          Preparing the document preview...
+        </div>
+      );
+    }
+
+    if (assetPreviewUrl && activePreviewDocument) {
+      if (isImageDocument(activePreviewDocument.asset)) {
+        return (
+          <div className="overflow-hidden rounded-[1.25rem] border border-slate-200 bg-slate-950">
+            <img src={assetPreviewUrl} alt={activePreviewDocument.label} className={imageClass} />
+          </div>
+        );
+      }
+
+      return (
+        <div className="overflow-hidden rounded-[1.25rem] border border-slate-200 bg-slate-950">
+          <iframe
+            title={activePreviewDocument.label}
+            src={assetPreviewUrl}
+            className={cn('w-full bg-white', frameHeightClass)}
+          />
+        </div>
+      );
+    }
+
+    return (
+      <div
+        className={cn(
+          'flex items-center justify-center rounded-[1.25rem] border border-dashed border-slate-200 bg-white px-4 text-center text-sm font-medium text-slate-500',
+          placeholderHeightClass,
+        )}
+      >
+        {documentError ||
+          'Previewable uploads will appear here. Legacy orders that only saved a file name cannot be rendered.'}
+      </div>
+    );
+  }
+
+  async function handleStatusUpdate(updates: Parameters<typeof updateOrder>[1]) {
+    if (!selectedOrder) {
+      return;
+    }
+
+    await saveOrder(selectedOrder.id, updates);
+    setIsStatusMenuOpen(false);
   }
 
   async function toggleCustomer(customer: CustomerRecord) {
@@ -946,41 +811,6 @@ export const AdminDashboard = () => {
       await loadAdminData();
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Unable to save payment method.');
-    } finally {
-      setIsSaving(false);
-    }
-  }
-
-  async function saveBranch() {
-    if (!supabase) return;
-    setIsSaving(true);
-    try {
-      const payload = {
-        address: branchForm.address || null,
-        contact_number: branchForm.contactNumber || null,
-        email: branchForm.email || null,
-        metadata: parseJsonObject(branchForm.metadataJson),
-        name: branchForm.name.trim(),
-        slug: branchForm.slug.trim(),
-      };
-      const query = editingBranchId
-        ? supabase.from('branches').update(payload).eq('id', editingBranchId)
-        : supabase.from('branches').insert(payload);
-      const { error: saveError } = await query;
-      if (saveError) throw saveError;
-      setFeedback('Branch saved.');
-      setEditingBranchId('');
-      setBranchForm({
-        address: '',
-        contactNumber: '',
-        email: '',
-        metadataJson: '{}',
-        name: '',
-        slug: '',
-      });
-      await loadAdminData();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to save branch.');
     } finally {
       setIsSaving(false);
     }
@@ -1063,7 +893,7 @@ export const AdminDashboard = () => {
       if (!url) {
         throw new Error('Unable to prepare a preview for this file.');
       }
-      setAssetPreviewUrl(url);
+      setAssetPreviewUrl(buildAssetPreviewUrl(documentRecord.asset, url));
     } catch (caught) {
       setAssetPreviewUrl('');
       setDocumentError(caught instanceof Error ? caught.message : 'Unable to preview this file.');
@@ -1114,6 +944,11 @@ export const AdminDashboard = () => {
     setDocumentError('');
 
     if (!isPreviewableAsset(documentRecord.asset)) {
+      await handleOpenDocument(documentRecord);
+      return;
+    }
+
+    if (!isDirectlyPrintableAsset(documentRecord.asset)) {
       await handleOpenDocument(documentRecord);
       return;
     }
@@ -1202,56 +1037,7 @@ export const AdminDashboard = () => {
   }
 
   return (
-    <div className="ui-interaction-page space-y-6 pb-10 sm:space-y-8 sm:pb-14">
-      <section className="rounded-[1.75rem] border border-slate-200 bg-gradient-to-br from-slate-950 via-slate-900 to-indigo-950 px-4 py-5 text-white shadow-xl shadow-indigo-950/10 sm:rounded-[2rem] sm:px-8 sm:py-7">
-        <div className="flex flex-col gap-6 xl:flex-row xl:items-end xl:justify-between">
-          <div className="max-w-3xl space-y-3">
-            <p className="text-xs font-bold uppercase tracking-[0.4em] text-indigo-200">
-              {APP_NAME} Admin
-            </p>
-            <div className="space-y-2">
-              <h1 className="text-2xl font-black tracking-tight sm:text-4xl">
-                Operations, documents, and settings in one workspace
-              </h1>
-              <p className="max-w-2xl text-sm leading-6 text-slate-200 sm:text-base">
-                Manage the full print queue, review uploaded files, verify payments, and keep your
-                shop configuration synced from Supabase without the cramped two-panel view.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-            <div className="rounded-2xl border border-white/10 bg-white/5 px-3 py-2.5 text-sm text-slate-100">
-              <p className="text-[11px] font-bold uppercase tracking-[0.25em] text-indigo-200">
-                Current Focus
-              </p>
-              <p className="mt-1 font-semibold">
-                {activeTab === 'orders' && 'Order desk and uploaded documents'}
-                {activeTab === 'queue' && 'Production queue grouping'}
-                {activeTab === 'payments' && 'Payment verification'}
-                {activeTab === 'customers' && 'Customer access management'}
-                {activeTab === 'settings' && 'Shop configuration'}
-                {activeTab === 'audit' && 'Audit trail review'}
-              </p>
-            </div>
-            <button
-              onClick={() => void loadAdminData()}
-              className="inline-flex items-center justify-center gap-2 rounded-2xl border border-white/15 bg-white px-4 py-2.5 text-sm font-bold text-slate-900 transition hover:bg-indigo-50 sm:px-5 sm:py-3"
-            >
-              <RefreshCw className={cn('h-4 w-4', isLoading && 'animate-spin')} />
-              Refresh Data
-            </button>
-          </div>
-        </div>
-      </section>
-
-      <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-4 2xl:grid-cols-4">
-        <MiniStat label="Orders" value={String(orders.length)} />
-        <MiniStat label="Pending Payments" value={String(pendingPaymentsCount)} />
-        <MiniStat label="Customers" value={String(customers.length)} />
-        <MiniStat label="Audit Logs" value={String(auditLogs.length)} />
-      </div>
-
+    <div className="admin-dashboard ui-interaction-page space-y-6 pb-10 sm:space-y-8 sm:pb-14">
       {appMode !== 'supabase' && (
         <Banner
           tone="amber"
@@ -1266,7 +1052,7 @@ export const AdminDashboard = () => {
           <div className="space-y-3 sm:space-y-4">
             {tabGroups.map((group) => (
               <div key={group.label} className="space-y-2">
-                <p className="px-2 text-[11px] font-bold uppercase tracking-[0.25em] text-slate-400">
+                <p className="ui-accent-kicker px-2 text-[11px] uppercase text-slate-400">
                   {group.label}
                 </p>
                 <div className="space-y-1.5">
@@ -1283,7 +1069,7 @@ export const AdminDashboard = () => {
                     >
                       <span className="flex items-center gap-3">
                         <tab.icon className="h-5 w-5" />
-                        <span className="text-sm font-bold">{tab.label}</span>
+                        <span className="ui-accent-copy text-sm">{tab.label}</span>
                       </span>
                       <span
                         className={cn(
@@ -1294,11 +1080,10 @@ export const AdminDashboard = () => {
                         )}
                       >
                         {tab.id === 'orders' && orders.length}
-                        {tab.id === 'queue' &&
-                          orders.filter((order) => order.orderStatus !== OrderStatus.COMPLETED).length}
+                        {tab.id === 'queue' && totalJobBatchOrders}
                         {tab.id === 'payments' && pendingPaymentsCount}
                         {tab.id === 'customers' && customers.length}
-                        {tab.id === 'settings' && paymentMethods.length + branches.length}
+                        {tab.id === 'settings' && paymentMethods.length + printOptions.length}
                         {tab.id === 'audit' && auditLogs.length}
                       </span>
                     </button>
@@ -1311,17 +1096,14 @@ export const AdminDashboard = () => {
 
         <div className="min-w-0 space-y-6">
           {activeTab === 'orders' && (
-            <div className="grid grid-cols-1 gap-6 2xl:grid-cols-[minmax(0,0.95fr)_minmax(360px,0.85fr)]">
+            <div className="space-y-4">
               <section className="min-w-0 space-y-4 rounded-[1.75rem] border border-slate-200 bg-white p-4 shadow-sm shadow-slate-100 sm:space-y-5 sm:p-6 sm:rounded-[2rem]">
                 <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
                   <div>
-                    <p className="text-xs font-bold uppercase tracking-[0.3em] text-indigo-500">
+                    <p className="ui-accent-kicker text-xs uppercase text-indigo-500">
                       Orders Desk
                     </p>
-                    <h2 className="mt-2 text-2xl font-black text-slate-950">Review incoming jobs</h2>
-                    <p className="mt-2 text-sm text-slate-500">
-                      Search the queue, open a job, and move directly into status or payment review.
-                    </p>
+                    <h2 className="ui-section-title mt-2 text-slate-950">Review incoming jobs</h2>
                   </div>
                   <div className="w-full max-w-xl">
                     <SearchBox
@@ -1332,8 +1114,22 @@ export const AdminDashboard = () => {
                   </div>
                 </div>
 
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <p className="ui-body-copy text-slate-500">
+                    Open each order in a popup to inspect files, customer details, totals, and
+                    status updates in one place.
+                  </p>
+                  <button
+                    onClick={() => void loadAdminData()}
+                    className="inline-flex items-center justify-center gap-2 rounded-2xl border border-slate-200 bg-white px-4 py-2.5 text-sm font-bold text-slate-900 transition hover:border-indigo-200 hover:bg-indigo-50 sm:px-5 sm:py-3"
+                  >
+                    <RefreshCw className={cn('h-4 w-4', isLoading && 'animate-spin')} />
+                    Refresh Data
+                  </button>
+                </div>
+
                 <div className="flex gap-2 overflow-x-auto pb-1">
-                  {['all', ...orderStatuses].map((status) => (
+                  {['all', ...orderFilterStatuses].map((status) => (
                     <FilterChip
                       key={String(status)}
                       active={orderFilter === String(status)}
@@ -1348,13 +1144,12 @@ export const AdminDashboard = () => {
                     No orders match the current search or status filter.
                   </div>
                 ) : (
-                  <div className="space-y-4">
+                  <div className="grid grid-cols-1 gap-4 xl:grid-cols-2">
                     {filteredOrders.map((order) => (
-                      <button
+                      <article
                         key={order.id}
-                        onClick={() => setSelectedOrderId(order.id)}
                         className={cn(
-                          'w-full rounded-[1.75rem] border p-5 text-left shadow-sm transition',
+                          'rounded-[1.75rem] border p-5 shadow-sm transition',
                           selectedOrderId === order.id
                             ? 'border-indigo-200 bg-indigo-50/60 shadow-indigo-100'
                             : 'border-slate-200 bg-white hover:border-indigo-200 hover:bg-slate-50',
@@ -1377,10 +1172,15 @@ export const AdminDashboard = () => {
                               Queue #{order.queueNumber}
                             </span>
                             <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
-                              {order.orderStatus}
+                              {getAdminOrderStatus(order)}
                             </span>
-                            <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700">
-                              {order.paymentStatus}
+                            <span
+                              className={cn(
+                                'rounded-full px-3 py-1 text-xs font-bold',
+                                getPaymentStatusBadgeClasses(order.paymentStatus),
+                              )}
+                            >
+                              {getPaymentStatusLabel(order.paymentStatus)}
                             </span>
                           </div>
                         </div>
@@ -1396,9 +1196,11 @@ export const AdminDashboard = () => {
                           </div>
                           <div className="rounded-2xl bg-slate-50 px-4 py-3">
                             <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">
-                              Submission
+                              Paper Size
                             </p>
-                            <p className="mt-1 font-black text-slate-950">{order.submissionType}</p>
+                            <p className="mt-1 font-black text-slate-950">
+                              {order.settings.paperSize || order.settings.paperSizeCode || 'Not set'}
+                            </p>
                           </div>
                           <div className="rounded-2xl bg-slate-50 px-4 py-3">
                             <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">
@@ -1410,7 +1212,7 @@ export const AdminDashboard = () => {
                           </div>
                           <div className="rounded-2xl bg-slate-50 px-4 py-3">
                             <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">
-                              Submitted
+                              Received
                             </p>
                             <p className="mt-1 font-black text-slate-950">
                               {new Date(order.submittedAt).toLocaleDateString()}
@@ -1418,22 +1220,26 @@ export const AdminDashboard = () => {
                           </div>
                         </div>
 
-                        <div className="mt-4 flex items-center justify-between gap-3">
+                        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                           <p className="text-sm text-slate-500">
                             {order.fileName || 'No file label saved for this order yet.'}
                           </p>
-                          <span className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white">
+                          <button
+                            onClick={() => openOrderModal(order.id)}
+                            className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-700"
+                          >
                             <Eye className="h-4 w-4" />
                             Review Order
-                          </span>
+                          </button>
                         </div>
-                      </button>
+                      </article>
                     ))}
                   </div>
                 )}
               </section>
 
-              <section className="space-y-4 rounded-[1.75rem] border border-slate-200 bg-white p-4 shadow-sm shadow-slate-100 sm:space-y-5 sm:p-6 sm:rounded-[2rem] 2xl:sticky 2xl:top-24 2xl:h-fit">
+              {false && (
+                <section className="space-y-4 rounded-[1.75rem] border border-slate-200 bg-white p-4 shadow-sm shadow-slate-100 sm:space-y-5 sm:p-6 sm:rounded-[2rem] 2xl:sticky 2xl:top-24 2xl:h-fit">
                 {selectedOrder ? (
                   <>
                     <div className="flex flex-col gap-4 border-b border-slate-100 pb-5">
@@ -1451,7 +1257,7 @@ export const AdminDashboard = () => {
                         </div>
                         <div className="flex flex-wrap gap-2">
                           <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
-                            {selectedOrder.orderStatus}
+                            {getAdminOrderStatus(selectedOrder)}
                           </span>
                           <span className="rounded-full bg-amber-50 px-3 py-1 text-xs font-bold text-amber-700">
                             {selectedOrder.paymentStatus}
@@ -1521,6 +1327,8 @@ export const AdminDashboard = () => {
                               canAccessDocument && isPreviewableAsset(documentRecord.asset);
                             const canDownloadDocument =
                               canAccessDocument && documentRecord.kind !== 'submission_link';
+                            const canPrintDocument =
+                              canAccessDocument && isDirectlyPrintableAsset(documentRecord.asset);
                             return (
                               <div
                                 key={documentRecord.id}
@@ -1609,16 +1417,16 @@ export const AdminDashboard = () => {
                                       </button>
                                     )}
                                     <button
-                                      disabled={!canPreviewDocument}
+                                      disabled={!canPrintDocument}
                                         onClick={() => void handlePrintDocument(documentRecord)}
                                         title={
-                                          canPreviewDocument
+                                          canPrintDocument
                                             ? 'Print this previewable document'
-                                            : 'Print is available after the real file has been uploaded to storage.'
+                                            : 'Print is available for files the browser can render directly.'
                                         }
                                         className={cn(
                                           'rounded-xl border px-3 py-2 text-xs font-bold transition',
-                                          canPreviewDocument
+                                          canPrintDocument
                                             ? 'border-slate-200 bg-white text-slate-700 hover:border-indigo-200 hover:text-indigo-600'
                                             : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400',
                                         )}
@@ -1666,12 +1474,14 @@ export const AdminDashboard = () => {
                                   Download
                                 </button>
                               )}
-                              <button
-                                onClick={() => void handlePrintDocument(activePreviewDocument)}
-                                className="rounded-xl bg-slate-950 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800"
-                              >
-                                Print Now
-                              </button>
+                              {isDirectlyPrintableAsset(activePreviewDocument.asset) && (
+                                <button
+                                  onClick={() => void handlePrintDocument(activePreviewDocument)}
+                                  className="rounded-xl bg-slate-950 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800"
+                                >
+                                  Print Now
+                                </button>
+                              )}
                             </div>
                           )}
                         </div>
@@ -1722,10 +1532,10 @@ export const AdminDashboard = () => {
                           Update Order Status
                         </p>
                         <div className="flex flex-wrap gap-2">
-                          {orderStatuses.map((status) => (
+                          {getAllowedOrderStatuses(selectedOrder.paymentStatus).map((status) => (
                             <FilterChip
                               key={status}
-                              active={selectedOrder.orderStatus === status}
+                              active={getAdminOrderStatus(selectedOrder) === status}
                               label={status}
                               onClick={() => void saveOrder(selectedOrder.id, { orderStatus: status })}
                             />
@@ -1769,125 +1579,77 @@ export const AdminDashboard = () => {
                     admin notes.
                   </div>
                 )}
-              </section>
+                </section>
+              )}
             </div>
           )}
 
           {activeTab === 'queue' && (
             <section className="space-y-4 rounded-[1.75rem] border border-slate-200 bg-white p-4 shadow-sm shadow-slate-100 sm:space-y-5 sm:p-6 sm:rounded-[2rem]">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-[0.3em] text-indigo-500">Queue</p>
-                <h2 className="mt-2 text-2xl font-black text-slate-950">Production pipeline</h2>
-                <p className="mt-2 text-sm text-slate-500">
-                  This board now works as a stage-based workflow. Use the primary action on each
-                  card to move the order into the next column.
-                </p>
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+                <div>
+                  <p className="ui-accent-kicker text-xs uppercase text-indigo-500">
+                    Job Batch
+                  </p>
+                  <h2 className="ui-section-title mt-2 text-slate-950">
+                    Paid jobs grouped by paper size
+                  </h2>
+                  <p className="ui-body-copy mt-2 max-w-3xl text-slate-500">
+                    Only orders marked as paid appear here. Each group collects the same paper size
+                    so the team can print them as one batch instead of following a pipeline.
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 text-sm font-bold text-slate-700">
+                  {totalJobBatchOrders} paid job(s) ready for batching
+                </div>
               </div>
 
-              <div className="grid grid-cols-1 gap-4 xl:grid-cols-2 2xl:grid-cols-4">
-                {queueColumns.map((column) => {
-                  const columnOrders = orders.filter((order) => column.statuses.includes(order.orderStatus));
-                  return (
-                    <div
-                      key={column.label}
-                      className="space-y-3 rounded-[1.5rem] border border-slate-200 bg-slate-50/80 p-3 sm:space-y-4 sm:rounded-[1.75rem] sm:p-4"
+              {jobBatchGroups.length === 0 ? (
+                <div className="rounded-[1.75rem] border border-dashed border-slate-200 bg-slate-50 px-6 py-16 text-center text-sm font-medium text-slate-500">
+                  No paid jobs are ready for batching yet.
+                </div>
+              ) : (
+                <div className="space-y-4">
+                  {jobBatchGroups.map((group) => (
+                    <section
+                      key={group.label}
+                      className="rounded-[1.5rem] border border-slate-200 bg-slate-50/80 p-4 sm:rounded-[1.75rem] sm:p-5"
                     >
-                      <div className="space-y-2">
-                        <div className="flex items-center justify-between gap-3">
-                          <h3 className="text-lg font-black text-slate-950">{column.label}</h3>
-                          <span className="rounded-full bg-white px-3 py-1 text-xs font-black text-slate-700 ring-1 ring-slate-200">
-                            {columnOrders.length}
-                          </span>
+                      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                        <div>
+                          <h3 className="text-xl font-black text-slate-950">{group.label}</h3>
+                          <p className="mt-1 text-sm text-slate-500">
+                            Paid orders ready to be printed together in this batch.
+                          </p>
                         </div>
-                        <p className="text-sm leading-6 text-slate-500">{column.description}</p>
+                        <span className="w-fit rounded-full bg-white px-3 py-1 text-xs font-black text-slate-700 ring-1 ring-slate-200">
+                          {group.items.length} job(s)
+                        </span>
                       </div>
 
-                      {columnOrders.length > 0 ? (
-                        <div className="space-y-3">
-                          {columnOrders.map((order) => {
-                            const queueAction = getQueueAction(order);
-                            return (
-                              <div
-                                key={order.id}
-                                className="rounded-[1.25rem] border border-slate-200 bg-white p-3 shadow-sm sm:rounded-[1.5rem] sm:p-4"
-                              >
-                                <div className="flex items-start justify-between gap-3">
-                                  <div>
-                                    <p className="text-sm font-black text-slate-950">{order.customerName}</p>
-                                    <p className="mt-1 text-xs uppercase tracking-[0.18em] text-slate-400">
-                                      {order.referenceNumber}
-                                    </p>
-                                  </div>
-                                  <span className="rounded-full bg-indigo-50 px-3 py-1 text-[10px] font-black uppercase tracking-[0.2em] text-indigo-700">
-                                    {order.orderStatus}
-                                  </span>
-                                </div>
-
-                                <div className="mt-3 grid grid-cols-2 gap-2">
-                                  <div className="rounded-xl bg-slate-50 px-3 py-2">
-                                    <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">
-                                      Queue
-                                    </p>
-                                    <p className="mt-1 text-sm font-black text-slate-950">
-                                      #{order.queueNumber}
-                                    </p>
-                                  </div>
-                                  <div className="rounded-xl bg-slate-50 px-3 py-2">
-                                    <p className="text-[10px] font-bold uppercase tracking-[0.18em] text-slate-400">
-                                      Payment
-                                    </p>
-                                    <p className="mt-1 text-sm font-black text-slate-950">
-                                      {order.paymentStatus}
-                                    </p>
-                                  </div>
-                                </div>
-
-                                <p className="mt-3 text-sm text-slate-500">
-                                  {order.fileName || 'Document details not available'}
-                                </p>
-
-                                {queueAction && (
-                                  <div className="mt-3 rounded-xl border border-indigo-100 bg-indigo-50 px-3 py-3">
-                                    <p className="text-[11px] font-bold uppercase tracking-[0.18em] text-indigo-600">
-                                      Next Step
-                                    </p>
-                                    <p className="mt-1 text-sm text-slate-600">{queueAction.helper}</p>
-                                  </div>
-                                )}
-
-                                <div className="mt-4 flex flex-wrap gap-2">
-                                  {queueAction && (
-                                    <button
-                                      onClick={() => void saveOrder(order.id, queueAction.updates)}
-                                      disabled={isSaving}
-                                      className="rounded-xl bg-indigo-600 px-3 py-2 text-sm font-bold text-white hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
-                                    >
-                                      {queueAction.label}
-                                    </button>
-                                  )}
-                                  <button
-                                    onClick={() => {
-                                      setSelectedOrderId(order.id);
-                                      setActiveTab('orders');
-                                    }}
-                                    className="rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 hover:border-indigo-200 hover:text-indigo-600"
-                                  >
-                                    Open Order
-                                  </button>
-                                </div>
-                              </div>
-                            );
-                          })}
-                        </div>
-                      ) : (
-                        <div className="rounded-[1.5rem] border border-dashed border-slate-200 bg-white px-4 py-10 text-center text-sm text-slate-500">
-                          {column.emptyState}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
-              </div>
+                      <div className="mt-4 grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-3">
+                        {group.items.map((order) => (
+                          <div
+                            key={order.id}
+                            className="flex flex-col gap-4 rounded-[1.25rem] border border-slate-200 bg-white p-4 shadow-sm sm:rounded-[1.5rem]"
+                          >
+                            <div>
+                              <p className="text-lg font-black text-slate-950">{order.customerName}</p>
+                              <p className="mt-1 text-sm text-slate-500">Queue #{order.queueNumber}</p>
+                            </div>
+                            <button
+                              onClick={() => openOrderModal(order.id)}
+                              className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:border-indigo-200 hover:text-indigo-600"
+                            >
+                              Open Order
+                            </button>
+                          </div>
+                        ))}
+                      </div>
+                    </section>
+                  ))}
+                </div>
+              )}
             </section>
           )}
 
@@ -1895,12 +1657,13 @@ export const AdminDashboard = () => {
             <section className="space-y-4 rounded-[1.75rem] border border-slate-200 bg-white p-4 shadow-sm shadow-slate-100 sm:space-y-5 sm:p-6 sm:rounded-[2rem]">
               <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-[0.3em] text-indigo-500">
+                  <p className="ui-accent-kicker text-xs uppercase text-indigo-500">
                     Payments
                   </p>
-                  <h2 className="mt-2 text-2xl font-black text-slate-950">Verification queue</h2>
-                  <p className="mt-2 text-sm text-slate-500">
-                    Open the related order to review payment proof and customer documents together.
+                  <h2 className="ui-section-title mt-2 text-slate-950">Verification queue</h2>
+                  <p className="ui-body-copy mt-2 text-slate-500">
+                    Open the related order to review payment proof, files, and status changes in
+                    one popup.
                   </p>
                 </div>
                 <div className="w-full max-w-xl">
@@ -1937,8 +1700,13 @@ export const AdminDashboard = () => {
                         <h3 className="mt-2 text-lg font-black text-slate-950">{payment.customerName}</h3>
                         <p className="mt-1 text-sm text-slate-500">{payment.paymentMethodLabel}</p>
                       </div>
-                      <span className="rounded-full bg-white px-3 py-1 text-[10px] font-black uppercase text-slate-700 ring-1 ring-slate-200">
-                        {formatCode(payment.statusCode)}
+                      <span
+                        className={cn(
+                          'rounded-full px-3 py-1 text-[10px] font-black uppercase',
+                          getPaymentStatusBadgeClasses(payment.statusCode),
+                        )}
+                      >
+                        {getPaymentStatusLabel(payment.statusCode)}
                       </span>
                     </div>
 
@@ -1960,41 +1728,16 @@ export const AdminDashboard = () => {
                     </div>
 
                     <p className="text-sm text-slate-500">
-                      {payment.proofUrl &&
-                      (payment.proofUrl.includes('/') ||
-                        payment.proofUrl.startsWith('http://') ||
-                        payment.proofUrl.startsWith('https://'))
-                        ? 'Payment proof is attached on the related order.'
-                        : 'No uploaded proof was saved for this payment yet.'}
+                      Use Open Order to review the uploaded proof, customer files, estimated total,
+                      and both status controls in one modal.
                     </p>
 
                     <div className="flex flex-wrap gap-2">
                       <button
-                        onClick={() => {
-                          setSelectedOrderId(payment.orderId);
-                          setActiveTab('orders');
-                        }}
+                        onClick={() => openOrderModal(payment.orderId)}
                         className="rounded-xl border border-indigo-200 bg-indigo-50 px-4 py-2 text-sm font-bold text-indigo-700 hover:bg-indigo-100"
                       >
                         Open Order
-                      </button>
-                      <button
-                        onClick={() => {
-                          setSelectedOrderId(payment.orderId);
-                          void saveOrder(payment.orderId, { paymentStatus: PaymentStatus.PAID });
-                        }}
-                        className="rounded-xl bg-emerald-600 px-4 py-2 text-sm font-bold text-white hover:bg-emerald-700"
-                      >
-                        Mark Paid
-                      </button>
-                      <button
-                        onClick={() => {
-                          setSelectedOrderId(payment.orderId);
-                          void saveOrder(payment.orderId, { paymentStatus: PaymentStatus.REJECTED });
-                        }}
-                        className="rounded-xl bg-rose-600 px-4 py-2 text-sm font-bold text-white hover:bg-rose-700"
-                      >
-                        Reject
                       </button>
                     </div>
                   </div>
@@ -2007,11 +1750,11 @@ export const AdminDashboard = () => {
             <section className="space-y-4 rounded-[1.75rem] border border-slate-200 bg-white p-4 shadow-sm shadow-slate-100 sm:space-y-5 sm:p-6 sm:rounded-[2rem]">
               <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
                 <div>
-                  <p className="text-xs font-bold uppercase tracking-[0.3em] text-indigo-500">
+                  <p className="ui-accent-kicker text-xs uppercase text-indigo-500">
                     Customers
                   </p>
-                  <h2 className="mt-2 text-2xl font-black text-slate-950">Account management</h2>
-                  <p className="mt-2 text-sm text-slate-500">
+                  <h2 className="ui-section-title mt-2 text-slate-950">Account management</h2>
+                  <p className="ui-body-copy mt-2 text-slate-500">
                     Review activity, spending, and access state without crowding every record into a
                     narrow list.
                   </p>
@@ -2084,13 +1827,12 @@ export const AdminDashboard = () => {
           {activeTab === 'settings' && (
             <section className="space-y-5 rounded-[1.75rem] border border-slate-200 bg-white p-4 shadow-sm shadow-slate-100 sm:space-y-6 sm:p-6 sm:rounded-[2rem]">
               <div>
-                <p className="text-xs font-bold uppercase tracking-[0.3em] text-indigo-500">
+                <p className="ui-accent-kicker text-xs uppercase text-indigo-500">
                   Settings
                 </p>
-                <h2 className="mt-2 text-2xl font-black text-slate-950">Shop configuration</h2>
-                <p className="mt-2 text-sm text-slate-500">
-                  Payment methods, branches, and print catalog entries are grouped into separate
-                  cards so admins can edit without the long cramped form stack.
+                <h2 className="ui-section-title mt-2 text-slate-950">Shop configuration</h2>
+                <p className="ui-body-copy mt-2 text-slate-500">
+                  Keep payment methods and print options updated without crowding the rest of the workspace.
                 </p>
               </div>
 
@@ -2139,52 +1881,11 @@ export const AdminDashboard = () => {
                   </div>
 
                   <div className="rounded-[1.5rem] border border-slate-200 bg-slate-50/80 p-4 sm:rounded-[1.75rem] sm:p-5">
-                    <div className="flex items-center justify-between gap-3">
-                      <div>
-                        <h3 className="text-lg font-black text-slate-950">Branches</h3>
-                        <p className="mt-1 text-sm text-slate-500">
-                          Keep your pickup location records and branch contact details updated.
-                        </p>
-                      </div>
-                      <span className="rounded-full bg-white px-3 py-1 text-xs font-black text-slate-700 ring-1 ring-slate-200">
-                        {branches.length}
-                      </span>
-                    </div>
-                    <div className="mt-4 grid grid-cols-1 gap-3 xl:grid-cols-2">
-                      {branches.map((branch) => (
-                        <div key={branch.id} className="rounded-[1.5rem] border border-slate-200 bg-white p-4">
-                          <p className="font-black text-slate-950">{branch.name}</p>
-                          <p className="mt-1 text-sm text-slate-500">{branch.slug}</p>
-                          <p className="mt-3 text-sm text-slate-500">
-                            {branch.address || 'No address saved yet.'}
-                          </p>
-                          <button
-                            onClick={() => {
-                              setEditingBranchId(branch.id);
-                              setBranchForm({
-                                address: branch.address ?? '',
-                                contactNumber: branch.contactNumber ?? '',
-                                email: branch.email ?? '',
-                                metadataJson: prettyJson(branch.metadata ?? {}),
-                                name: branch.name,
-                                slug: branch.slug,
-                              });
-                            }}
-                            className="mt-4 rounded-xl border border-slate-200 bg-white px-3 py-2 text-sm font-bold text-slate-700 hover:border-indigo-200 hover:text-indigo-600"
-                          >
-                            Edit Branch
-                          </button>
-                        </div>
-                      ))}
-                    </div>
-                  </div>
-
-                  <div className="rounded-[1.5rem] border border-slate-200 bg-slate-50/80 p-4 sm:rounded-[1.75rem] sm:p-5">
                     <div className="flex flex-col gap-4 xl:flex-row xl:items-end xl:justify-between">
                       <div>
                         <h3 className="text-lg font-black text-slate-950">Print Catalog</h3>
                         <p className="mt-1 text-sm text-slate-500">
-                          Choose a group and edit the active pricing or metadata entries below.
+                          Choose a group and update the visible print settings below.
                         </p>
                       </div>
                       <label className="space-y-2 text-sm font-bold text-slate-700">
@@ -2247,11 +1948,10 @@ export const AdminDashboard = () => {
                     <div className="mt-4 grid grid-cols-1 gap-3">
                       <input value={paymentMethodForm.code} onChange={(event) => setPaymentMethodForm((prev) => ({ ...prev, code: event.target.value }))} placeholder="Payment code" className="rounded-2xl border border-slate-200 bg-white px-4 py-3" />
                       <input value={paymentMethodForm.label} onChange={(event) => setPaymentMethodForm((prev) => ({ ...prev, label: event.target.value }))} placeholder="Payment label" className="rounded-2xl border border-slate-200 bg-white px-4 py-3" />
-                      <input value={paymentMethodForm.instructions} onChange={(event) => setPaymentMethodForm((prev) => ({ ...prev, instructions: event.target.value }))} placeholder="Payment instructions" className="rounded-2xl border border-slate-200 bg-white px-4 py-3" />
+                      <input value={paymentMethodForm.instructions} onChange={(event) => setPaymentMethodForm((prev) => ({ ...prev, instructions: event.target.value }))} placeholder="Instructions for customers" className="rounded-2xl border border-slate-200 bg-white px-4 py-3" />
                       <input value={paymentMethodForm.accountName} onChange={(event) => setPaymentMethodForm((prev) => ({ ...prev, accountName: event.target.value }))} placeholder="Account name" className="rounded-2xl border border-slate-200 bg-white px-4 py-3" />
                       <input value={paymentMethodForm.accountNumber} onChange={(event) => setPaymentMethodForm((prev) => ({ ...prev, accountNumber: event.target.value }))} placeholder="Account number" className="rounded-2xl border border-slate-200 bg-white px-4 py-3" />
-                      <input value={paymentMethodForm.qrPayload} onChange={(event) => setPaymentMethodForm((prev) => ({ ...prev, qrPayload: event.target.value }))} placeholder="QR payload" className="rounded-2xl border border-slate-200 bg-white px-4 py-3" />
-                      <textarea value={paymentMethodForm.detailsJson} onChange={(event) => setPaymentMethodForm((prev) => ({ ...prev, detailsJson: event.target.value }))} placeholder="Payment details JSON" className="h-28 rounded-2xl border border-slate-200 bg-white px-4 py-3 font-mono text-sm" />
+                      <input value={paymentMethodForm.qrPayload} onChange={(event) => setPaymentMethodForm((prev) => ({ ...prev, qrPayload: event.target.value }))} placeholder="QR details" className="rounded-2xl border border-slate-200 bg-white px-4 py-3" />
                       <div className="flex flex-wrap gap-2">
                         <button onClick={() => void savePaymentMethod()} className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-700">Save Payment Method</button>
                         {editingPaymentMethodId && (
@@ -2279,49 +1979,13 @@ export const AdminDashboard = () => {
 
                   <div className="rounded-[1.5rem] border border-slate-200 bg-slate-50/80 p-4 sm:rounded-[1.75rem] sm:p-5">
                     <h3 className="text-lg font-black text-slate-950">
-                      {editingBranchId ? 'Edit Branch' : 'Add Branch'}
-                    </h3>
-                    <div className="mt-4 grid grid-cols-1 gap-3">
-                      <input value={branchForm.slug} onChange={(event) => setBranchForm((prev) => ({ ...prev, slug: event.target.value }))} placeholder="Branch slug" className="rounded-2xl border border-slate-200 bg-white px-4 py-3" />
-                      <input value={branchForm.name} onChange={(event) => setBranchForm((prev) => ({ ...prev, name: event.target.value }))} placeholder="Branch name" className="rounded-2xl border border-slate-200 bg-white px-4 py-3" />
-                      <input value={branchForm.address} onChange={(event) => setBranchForm((prev) => ({ ...prev, address: event.target.value }))} placeholder="Branch address" className="rounded-2xl border border-slate-200 bg-white px-4 py-3" />
-                      <input value={branchForm.contactNumber} onChange={(event) => setBranchForm((prev) => ({ ...prev, contactNumber: event.target.value }))} placeholder="Branch contact number" className="rounded-2xl border border-slate-200 bg-white px-4 py-3" />
-                      <input value={branchForm.email} onChange={(event) => setBranchForm((prev) => ({ ...prev, email: event.target.value }))} placeholder="Branch email" className="rounded-2xl border border-slate-200 bg-white px-4 py-3" />
-                      <textarea value={branchForm.metadataJson} onChange={(event) => setBranchForm((prev) => ({ ...prev, metadataJson: event.target.value }))} placeholder="Branch metadata JSON" className="h-28 rounded-2xl border border-slate-200 bg-white px-4 py-3 font-mono text-sm" />
-                      <div className="flex flex-wrap gap-2">
-                        <button onClick={() => void saveBranch()} className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-700">Save Branch</button>
-                        {editingBranchId && (
-                          <button
-                            onClick={() => {
-                              setEditingBranchId('');
-                              setBranchForm({
-                                address: '',
-                                contactNumber: '',
-                                email: '',
-                                metadataJson: '{}',
-                                name: '',
-                                slug: '',
-                              });
-                            }}
-                            className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700"
-                          >
-                            Clear Editor
-                          </button>
-                        )}
-                      </div>
-                    </div>
-                  </div>
-
-                  <div className="rounded-[1.5rem] border border-slate-200 bg-slate-50/80 p-4 sm:rounded-[1.75rem] sm:p-5">
-                    <h3 className="text-lg font-black text-slate-950">
                       {editingOptionId ? 'Edit Print Option' : 'Add Print Option'}
                     </h3>
                     <div className="mt-4 grid grid-cols-1 gap-3">
                       <input value={optionForm.code} onChange={(event) => setOptionForm((prev) => ({ ...prev, code: event.target.value }))} placeholder="Option code" className="rounded-2xl border border-slate-200 bg-white px-4 py-3" />
                       <input value={optionForm.label} onChange={(event) => setOptionForm((prev) => ({ ...prev, label: event.target.value }))} placeholder="Option label" className="rounded-2xl border border-slate-200 bg-white px-4 py-3" />
-                      <input value={optionForm.description} onChange={(event) => setOptionForm((prev) => ({ ...prev, description: event.target.value }))} placeholder="Option description" className="rounded-2xl border border-slate-200 bg-white px-4 py-3" />
-                      <textarea value={optionForm.pricingJson} onChange={(event) => setOptionForm((prev) => ({ ...prev, pricingJson: event.target.value }))} placeholder="Pricing JSON" className="h-28 rounded-2xl border border-slate-200 bg-white px-4 py-3 font-mono text-sm" />
-                      <textarea value={optionForm.metadataJson} onChange={(event) => setOptionForm((prev) => ({ ...prev, metadataJson: event.target.value }))} placeholder="Option metadata JSON" className="h-28 rounded-2xl border border-slate-200 bg-white px-4 py-3 font-mono text-sm" />
+                      <input value={optionForm.description} onChange={(event) => setOptionForm((prev) => ({ ...prev, description: event.target.value }))} placeholder="Short description" className="rounded-2xl border border-slate-200 bg-white px-4 py-3" />
+                      <textarea value={optionForm.pricingJson} onChange={(event) => setOptionForm((prev) => ({ ...prev, pricingJson: event.target.value }))} placeholder="Pricing details" className="h-28 rounded-2xl border border-slate-200 bg-white px-4 py-3 text-sm" />
                       <div className="flex flex-wrap gap-2">
                         <button onClick={() => void saveOption()} className="rounded-xl bg-indigo-600 px-4 py-2 text-sm font-bold text-white hover:bg-indigo-700">Save Option</button>
                         {editingOptionId && (
@@ -2351,77 +2015,589 @@ export const AdminDashboard = () => {
           )}
 
           {activeTab === 'audit' && (
-            <section className="space-y-4 rounded-[1.75rem] border border-slate-200 bg-white p-4 shadow-sm shadow-slate-100 sm:space-y-5 sm:p-6 sm:rounded-[2rem]">
-              <div>
-                <p className="text-xs font-bold uppercase tracking-[0.3em] text-indigo-500">
-                  Audit Trail
-                </p>
-                <h2 className="mt-2 text-2xl font-black text-slate-950">Recent admin activity</h2>
-                <p className="mt-2 text-sm text-slate-500">
-                  Monitor who changed orders, payment states, and configuration values.
-                </p>
+            <section className="space-y-5 rounded-[1.75rem] border border-slate-200 bg-white p-4 shadow-sm shadow-slate-100 sm:space-y-6 sm:p-6 sm:rounded-[2rem]">
+              <div className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
+                <div>
+                  <p className="ui-accent-kicker text-xs uppercase text-indigo-500">
+                    Audit Trail
+                  </p>
+                  <h2 className="ui-section-title mt-2 text-slate-950">Admin activity log</h2>
+                  <p className="ui-body-copy mt-2 text-slate-500">
+                    Review recent admin actions recorded in Supabase across orders, customers,
+                    payments, and settings changes.
+                  </p>
+                </div>
+                <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-black text-slate-700 ring-1 ring-slate-200">
+                  {auditLogs.length} event(s)
+                </span>
               </div>
 
-              <div className="space-y-4">
-                {auditLogs.map((log) => {
-                  const summary = getAuditSummary(log);
-                  return (
-                    <div
-                      key={log.id}
-                      className="rounded-[1.75rem] border border-slate-200 bg-slate-50/80 p-5"
-                    >
-                      <div className="flex flex-col gap-3 lg:flex-row lg:items-start lg:justify-between">
-                        <div className="space-y-3">
-                          <div className="flex flex-wrap gap-2">
-                            <span className="rounded-full bg-white px-3 py-1 text-[10px] font-black uppercase tracking-[0.2em] text-slate-600 ring-1 ring-slate-200">
-                              {formatCode(log.entityType)}
-                            </span>
-                            <span className="rounded-full bg-indigo-50 px-3 py-1 text-[10px] font-black uppercase tracking-[0.2em] text-indigo-700">
-                              {formatCode(log.action)}
-                            </span>
+              {selectedAuditEntry ? (
+                <div className="rounded-[1.5rem] border border-indigo-100 bg-indigo-50/50 p-4 sm:rounded-[1.75rem] sm:p-5">
+                  <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                    <div className="space-y-1">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <p className="ui-accent-kicker text-xs uppercase text-indigo-500">
+                          Activity Details
+                        </p>
+                        <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 ring-1 ring-slate-200">
+                          {selectedAuditEntry.entityLabel}
+                        </span>
+                      </div>
+                      <h3 className="ui-card-title text-slate-950">{selectedAuditEntry.actionLabel}</h3>
+                      <p className="ui-secondary-copy text-slate-600">
+                        By {selectedAuditEntry.actorLabel} on {selectedAuditEntry.subjectLabel}
+                      </p>
+                    </div>
+                    <p className="text-xs font-bold uppercase tracking-[0.2em] text-slate-400">
+                      {selectedAuditEntry.timestampLabel}
+                    </p>
+                  </div>
+
+                  <div className="mt-4 rounded-[1.25rem] border border-white bg-white p-4 shadow-sm">
+                    <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
+                      What changed
+                    </p>
+                    <p className="mt-2 text-sm font-semibold text-slate-700">
+                      {selectedAuditEntry.summaryLabel}
+                    </p>
+                  </div>
+
+                  <div className="mt-4 space-y-3">
+                    <p className="text-xs font-bold uppercase tracking-[0.25em] text-slate-400">
+                      Change details
+                    </p>
+                    {selectedAuditEntry.changes.length > 0 ? (
+                      selectedAuditEntry.changes.map((change) => (
+                        <div
+                          key={change.label}
+                          className="rounded-[1.25rem] border border-white bg-white p-4 shadow-sm"
+                        >
+                          <p className="text-xs font-bold uppercase tracking-[0.2em] text-slate-400">
+                            {change.label}
+                          </p>
+                          <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-[1fr_auto_1fr] sm:items-center">
+                            <div className="rounded-2xl bg-slate-50 px-4 py-3">
+                              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-slate-400">
+                                Before
+                              </p>
+                              <p className="mt-1 text-sm font-semibold text-slate-700">{change.before}</p>
+                            </div>
+                            <div className="text-center text-xs font-black uppercase tracking-[0.2em] text-slate-400">
+                              to
+                            </div>
+                            <div className="rounded-2xl bg-emerald-50 px-4 py-3">
+                              <p className="text-[10px] font-black uppercase tracking-[0.2em] text-emerald-500">
+                                After
+                              </p>
+                              <p className="mt-1 text-sm font-semibold text-emerald-900">
+                                {change.after}
+                              </p>
+                            </div>
                           </div>
-                          <div>
-                            <h3 className="text-lg font-black text-slate-950">{summary.title}</h3>
-                            <p className="mt-2 text-sm leading-6 text-slate-500">
-                              {summary.description}
+                        </div>
+                      ))
+                    ) : (
+                      <div className="rounded-[1.25rem] border border-dashed border-white bg-white px-5 py-8 text-sm text-slate-500 shadow-sm">
+                        {selectedAuditEntry.emptyStateLabel}
+                      </div>
+                    )}
+                  </div>
+                </div>
+              ) : (
+                <div className="rounded-[1.5rem] border border-dashed border-slate-200 bg-slate-50/70 px-5 py-8 text-center sm:rounded-[1.75rem]">
+                  <p className="ui-accent-kicker text-xs uppercase text-indigo-500">
+                    Activity Details
+                  </p>
+                  <p className="ui-card-title mt-3 text-slate-950">Choose an audit event</p>
+                  <p className="ui-secondary-copy mx-auto mt-2 max-w-2xl text-slate-500">
+                    Everything starts closed now. Select an activity below to review the readable
+                    before-and-after changes.
+                  </p>
+                </div>
+              )}
+
+              <div className="space-y-3">
+                {auditLogs.length > 0 ? (
+                  auditLogs.map((log) => {
+                    const entry = buildAuditTrailEntry(log);
+                    const isSelected = selectedAuditLog?.id === log.id;
+
+                    return (
+                      <article
+                        key={log.id}
+                        className={cn(
+                          'rounded-[1.25rem] border p-4 shadow-sm transition',
+                          isSelected
+                            ? 'border-indigo-200 bg-white shadow-indigo-100'
+                            : 'border-slate-200 bg-slate-50/80',
+                        )}
+                      >
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedAuditLogId((current) => (current === log.id ? '' : log.id))
+                          }
+                          aria-expanded={isSelected}
+                          className="w-full text-left"
+                        >
+                          <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
+                            <div className="space-y-1">
+                              <div className="flex flex-wrap items-center gap-2">
+                                <History className="h-4 w-4 text-indigo-500" />
+                                <p className="ui-accent-copy text-sm text-slate-950">{entry.actionLabel}</p>
+                                <span className="rounded-full bg-white px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.2em] text-slate-500 ring-1 ring-slate-200">
+                                  {entry.entityLabel}
+                                </span>
+                              </div>
+                              <p className="ui-secondary-copy text-slate-600">
+                                By {entry.actorLabel} on {entry.subjectLabel}
+                              </p>
+                            </div>
+                            <p className="text-xs font-bold uppercase tracking-[0.2em] text-slate-400">
+                              {entry.timestampLabel}
                             </p>
                           </div>
-                          <p className="text-sm font-medium text-slate-600">
-                            {log.adminDisplayName || 'Admin'}
-                            {log.adminUsername ? ` (${log.adminUsername})` : ''}
+                          <p className="ui-secondary-copy mt-3 leading-6 text-slate-600">
+                            {entry.summaryLabel}
                           </p>
-                        </div>
-
-                        <div className="text-sm font-medium text-slate-500">
-                          {formatDateTime(log.createdAt)}
-                        </div>
-                      </div>
-
-                      {(summary.highlights.length > 0 || (log.entityId && log.entityId !== 'n/a')) && (
-                        <div className="mt-4 flex flex-wrap gap-2">
-                          {summary.highlights.map((highlight, index) => (
-                            <span
-                              key={`${log.id}-highlight-${index}`}
-                              className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-700 ring-1 ring-slate-200"
-                            >
-                              {highlight}
-                            </span>
-                          ))}
-                          {log.entityId && log.entityId !== 'n/a' && (
-                            <span className="rounded-full bg-white px-3 py-1 text-xs font-semibold text-slate-500 ring-1 ring-slate-200">
-                              Record {log.entityId.slice(0, 8)}
-                            </span>
-                          )}
-                        </div>
-                      )}
-                    </div>
-                  );
-                })}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSelectedAuditLogId((current) => (current === log.id ? '' : log.id))
+                          }
+                          className="ui-accent-copy mt-3 inline-flex rounded-full bg-white px-3 py-1 text-[10px] uppercase text-slate-500 ring-1 ring-slate-200 transition hover:text-indigo-600"
+                        >
+                          {isSelected ? 'Hide details' : 'View details'}
+                        </button>
+                      </article>
+                    );
+                  })
+                ) : (
+                  <div className="rounded-[1.25rem] border border-dashed border-slate-200 bg-slate-50/80 px-5 py-8 text-sm text-slate-500">
+                    No audit events found yet. Admin-triggered updates will appear here once they are saved in Supabase.
+                  </div>
+                )}
               </div>
             </section>
           )}
         </div>
       </div>
+
+      {isOrderModalOpen && selectedOrder && (
+        <div
+          className="fixed inset-0 z-50 flex items-start justify-center bg-slate-950/70 px-3 py-4 sm:px-6 sm:py-8"
+          onClick={closeOrderModal}
+        >
+          <div
+            className="relative max-h-[calc(100vh-2rem)] w-full max-w-7xl overflow-y-auto rounded-[2rem] border border-slate-200 bg-white p-4 shadow-2xl sm:max-h-[calc(100vh-4rem)] sm:p-6"
+            onClick={(event) => event.stopPropagation()}
+          >
+            <div className="flex flex-col gap-4 border-b border-slate-100 pb-5">
+              <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
+                <div>
+                  <p className="text-xs font-bold uppercase tracking-[0.3em] text-indigo-500">
+                    Order Review
+                  </p>
+                  <h2 className="mt-2 text-2xl font-black text-slate-950 sm:text-3xl">
+                    {selectedOrder.customerName}
+                  </h2>
+                  <p className="mt-2 text-sm text-slate-500">
+                    {selectedOrder.referenceNumber} | Queue #{selectedOrder.queueNumber}
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
+                    {getAdminOrderStatus(selectedOrder)}
+                  </span>
+                  <span
+                    className={cn(
+                      'rounded-full px-3 py-1 text-xs font-bold',
+                      getPaymentStatusBadgeClasses(selectedOrder.paymentStatus),
+                    )}
+                  >
+                    {getPaymentStatusLabel(selectedOrder.paymentStatus)}
+                  </span>
+
+                  <div className="relative">
+                    <button
+                      onClick={() => setIsStatusMenuOpen((open) => !open)}
+                      className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 py-2 text-sm font-bold text-slate-700 hover:border-indigo-200 hover:text-indigo-600"
+                    >
+                      Update Status
+                      <ChevronDown
+                        className={cn('h-4 w-4 transition-transform', isStatusMenuOpen && 'rotate-180')}
+                      />
+                    </button>
+
+                    {isStatusMenuOpen && (
+                      <div className="absolute right-0 top-full z-20 mt-2 w-[320px] rounded-[1.5rem] border border-slate-200 bg-white p-4 shadow-xl">
+                        <div className="space-y-4">
+                          <div className="space-y-2">
+                            <p className="text-xs font-bold uppercase tracking-[0.25em] text-slate-400">
+                              Order Status
+                            </p>
+                            <div className="grid gap-2">
+                              {getAllowedOrderStatuses(selectedOrder.paymentStatus).map((status) => (
+                                <button
+                                  key={status}
+                                  onClick={() => void handleStatusUpdate({ orderStatus: status })}
+                                  className={cn(
+                                    'rounded-xl border px-3 py-2 text-left text-sm font-bold transition',
+                                    getAdminOrderStatus(selectedOrder) === status
+                                      ? 'border-indigo-200 bg-indigo-50 text-indigo-700'
+                                      : 'border-slate-200 bg-white text-slate-700 hover:border-indigo-200 hover:text-indigo-600',
+                                  )}
+                                >
+                                  {status}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+
+                          <div className="space-y-2">
+                            <p className="text-xs font-bold uppercase tracking-[0.25em] text-slate-400">
+                              Payment Status
+                            </p>
+                            <div className="grid gap-2">
+                              {paymentStatuses.map((status) => (
+                                <button
+                                  key={status}
+                                  onClick={() => void handleStatusUpdate({ paymentStatus: status })}
+                                  className={cn(
+                                    'rounded-xl border px-3 py-2 text-left text-sm font-bold transition',
+                                    selectedOrder.paymentStatus === status
+                                      ? getPaymentStatusSelectedClasses(status)
+                                      : 'border-slate-200 bg-white text-slate-700 hover:border-slate-300 hover:text-slate-900',
+                                  )}
+                                >
+                                  {getPaymentStatusLabel(status)}
+                                </button>
+                              ))}
+                            </div>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+                  </div>
+
+                  <button
+                    onClick={closeOrderModal}
+                    className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-700"
+                    aria-label="Close order review"
+                  >
+                    <X className="h-4 w-4" />
+                  </button>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 gap-3 md:grid-cols-2 xl:grid-cols-6">
+                <div className="rounded-2xl bg-slate-50 px-4 py-3 xl:col-span-2">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">
+                    Customer Details
+                  </p>
+                  <p className="mt-1 font-semibold text-slate-950">
+                    {selectedOrder.customerContact || 'No contact number'}
+                  </p>
+                  <p className="mt-1 text-sm text-slate-500">
+                    {selectedOrder.customerEmail || 'No email saved'}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-slate-50 px-4 py-3">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">
+                    Paper Size
+                  </p>
+                  <p className="mt-1 font-semibold text-slate-950">
+                    {selectedOrder.settings.paperSize || selectedOrder.settings.paperSizeCode || 'Not set'}
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-slate-50 px-4 py-3">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">
+                    Pages / Copies
+                  </p>
+                  <p className="mt-1 font-semibold text-slate-950">
+                    {selectedOrder.pageCount} page(s) | {selectedOrder.settings.copies} copy/copies
+                  </p>
+                </div>
+                <div className="rounded-2xl bg-slate-50 px-4 py-3">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-slate-400">
+                    Payment Method
+                  </p>
+                  <p className="mt-1 font-semibold text-slate-950">
+                    {selectedOrder.paymentMethod || 'Not set'}
+                  </p>
+                </div>
+                <div className="rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3">
+                  <p className="text-[11px] font-bold uppercase tracking-[0.2em] text-amber-700">
+                    Estimated Total
+                  </p>
+                  <p className="mt-1 text-xl font-black text-amber-900">
+                    {formatCurrency(selectedOrder.estimatedTotal)}
+                  </p>
+                </div>
+              </div>
+            </div>
+
+            <div className="mt-6 grid grid-cols-1 gap-6 xl:grid-cols-[minmax(0,0.9fr)_minmax(340px,0.8fr)]">
+              <section className="space-y-4">
+                <div className="rounded-[1.5rem] border border-slate-200 bg-slate-50/80 p-4 sm:rounded-[1.75rem] sm:p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-3">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-[0.25em] text-slate-400">
+                        Preview
+                      </p>
+                      <h3 className="mt-2 text-lg font-black text-slate-950">
+                        {activePreviewDocument?.label || 'Choose a previewable file'}
+                      </h3>
+                    </div>
+
+                    {activePreviewDocument && assetPreviewUrl && (
+                      <div className="flex flex-wrap gap-2">
+                        <button
+                          onClick={() => setIsPreviewExpanded(true)}
+                          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:border-indigo-200 hover:text-indigo-600"
+                        >
+                          <Maximize2 className="h-4 w-4" />
+                          Fullscreen
+                        </button>
+                        <button
+                          onClick={() => void handleOpenDocument(activePreviewDocument)}
+                          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:border-indigo-200 hover:text-indigo-600"
+                        >
+                          <ExternalLink className="h-4 w-4" />
+                          Open
+                        </button>
+                        {activePreviewDocument.kind !== 'submission_link' && (
+                          <button
+                            onClick={() => void handleDownloadDocument(activePreviewDocument)}
+                            className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:border-indigo-200 hover:text-indigo-600"
+                          >
+                            <Download className="h-4 w-4" />
+                            Download
+                          </button>
+                        )}
+                        {isDirectlyPrintableAsset(activePreviewDocument.asset) && (
+                          <button
+                            onClick={() => void handlePrintDocument(activePreviewDocument)}
+                            className="rounded-xl bg-slate-950 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800"
+                          >
+                            Print
+                          </button>
+                        )}
+                      </div>
+                    )}
+                  </div>
+
+                  <div className="mt-4">
+                    {renderPreviewSurface()}
+                  </div>
+                </div>
+
+                <div className="rounded-[1.5rem] border border-slate-200 bg-slate-50/80 p-4 sm:rounded-[1.75rem] sm:p-5">
+                  <label className="space-y-2 text-sm font-bold text-slate-700">
+                    Admin Notes
+                    <textarea
+                      value={orderNotes}
+                      onChange={(event) => setOrderNotes(event.target.value)}
+                      className="h-28 w-full rounded-[1.5rem] border border-slate-200 bg-white px-4 py-3 outline-none focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/20"
+                    />
+                  </label>
+
+                  <button
+                    onClick={() => void saveOrder(selectedOrder.id, { adminNotes: orderNotes })}
+                    disabled={isSaving}
+                    className="mt-4 rounded-xl bg-slate-950 px-4 py-2 text-sm font-bold text-white hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-60"
+                  >
+                    Save Notes
+                  </button>
+                </div>
+              </section>
+
+              <section className="space-y-4 rounded-[1.5rem] border border-slate-200 bg-slate-50/80 p-4 sm:rounded-[1.75rem] sm:p-5">
+                <div className="flex items-start justify-between gap-3">
+                  <div>
+                    <p className="text-xs font-bold uppercase tracking-[0.25em] text-slate-400">
+                      Uploaded Documents
+                    </p>
+                    <h3 className="mt-2 text-lg font-black text-slate-950">
+                      Review what the customer submitted
+                    </h3>
+                  </div>
+                  <span className="rounded-full bg-white px-3 py-1 text-xs font-black text-slate-700 ring-1 ring-slate-200">
+                    {selectedOrderDocuments.length} item(s)
+                  </span>
+                </div>
+
+                {selectedOrderDocuments.length > 0 ? (
+                  <div className="space-y-3">
+                    {selectedOrderDocuments.map((documentRecord) => {
+                      const Icon = getDocumentIcon(documentRecord.asset);
+                      const canAccessDocument = Boolean(
+                        documentRecord.asset.url || documentRecord.asset.path,
+                      );
+                      const canPreviewDocument =
+                        canAccessDocument && isPreviewableAsset(documentRecord.asset);
+                      const canDownloadDocument =
+                        canAccessDocument && documentRecord.kind !== 'submission_link';
+                      const canPrintDocument =
+                        canAccessDocument && isDirectlyPrintableAsset(documentRecord.asset);
+
+                      return (
+                        <div
+                          key={documentRecord.id}
+                          className={cn(
+                            'rounded-[1.5rem] border bg-white p-4 shadow-sm',
+                            previewDocumentId === documentRecord.id
+                              ? 'border-indigo-200 shadow-indigo-100'
+                              : 'border-slate-200',
+                          )}
+                        >
+                          <div className="flex flex-col gap-4">
+                            <div className="flex items-start gap-3">
+                              <div className="rounded-2xl bg-indigo-50 p-3 text-indigo-600">
+                                <Icon className="h-5 w-5" />
+                              </div>
+                              <div className="space-y-1">
+                                <p className="text-sm font-black text-slate-950">
+                                  {documentRecord.label}
+                                </p>
+                                <p className="text-xs font-bold uppercase tracking-[0.2em] text-slate-400">
+                                  {formatCode(documentRecord.kind)}
+                                </p>
+                                <p className="text-sm leading-6 text-slate-500">
+                                  {documentRecord.description}
+                                </p>
+                              </div>
+                            </div>
+
+                            <div className="flex flex-wrap gap-2">
+                              <button
+                                disabled={!canPreviewDocument}
+                                onClick={() => void handlePreviewDocument(documentRecord)}
+                                className={cn(
+                                  'rounded-xl px-3 py-2 text-xs font-bold transition',
+                                  canPreviewDocument
+                                    ? 'bg-indigo-600 text-white hover:bg-indigo-700'
+                                    : 'cursor-not-allowed bg-slate-100 text-slate-400',
+                                )}
+                              >
+                                Preview
+                              </button>
+                              <button
+                                disabled={!canAccessDocument}
+                                onClick={() => void handleOpenDocument(documentRecord)}
+                                className={cn(
+                                  'rounded-xl border px-3 py-2 text-xs font-bold transition',
+                                  canAccessDocument
+                                    ? 'border-slate-200 bg-white text-slate-700 hover:border-indigo-200 hover:text-indigo-600'
+                                    : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400',
+                                )}
+                              >
+                                Open
+                              </button>
+                              {documentRecord.kind !== 'submission_link' && (
+                                <button
+                                  disabled={!canDownloadDocument}
+                                  onClick={() => void handleDownloadDocument(documentRecord)}
+                                  className={cn(
+                                    'rounded-xl border px-3 py-2 text-xs font-bold transition',
+                                    canDownloadDocument
+                                      ? 'border-slate-200 bg-white text-slate-700 hover:border-indigo-200 hover:text-indigo-600'
+                                      : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400',
+                                  )}
+                                >
+                                  Download
+                                </button>
+                              )}
+                              <button
+                                disabled={!canPrintDocument}
+                                onClick={() => void handlePrintDocument(documentRecord)}
+                                className={cn(
+                                  'rounded-xl border px-3 py-2 text-xs font-bold transition',
+                                  canPrintDocument
+                                    ? 'border-slate-200 bg-white text-slate-700 hover:border-indigo-200 hover:text-indigo-600'
+                                    : 'cursor-not-allowed border-slate-200 bg-slate-100 text-slate-400',
+                                )}
+                              >
+                                Print
+                              </button>
+                            </div>
+                          </div>
+                        </div>
+                      );
+                    })}
+                  </div>
+                ) : (
+                  <div className="rounded-[1.5rem] border border-dashed border-slate-200 bg-white px-5 py-10 text-center text-sm text-slate-500">
+                    No uploaded documents were saved for this order yet.
+                  </div>
+                )}
+              </section>
+            </div>
+
+            {isPreviewExpanded && activePreviewDocument && (
+              <div
+                className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/85 px-3 py-4 sm:px-6 sm:py-8"
+                onClick={() => setIsPreviewExpanded(false)}
+              >
+                <div
+                  className="w-full max-w-7xl rounded-[1.75rem] border border-slate-200 bg-white p-4 shadow-2xl sm:p-6"
+                  onClick={(event) => event.stopPropagation()}
+                >
+                  <div className="flex flex-col gap-4 border-b border-slate-100 pb-4 sm:flex-row sm:items-center sm:justify-between">
+                    <div>
+                      <p className="text-xs font-bold uppercase tracking-[0.25em] text-slate-400">
+                        Fullscreen Preview
+                      </p>
+                      <h3 className="mt-2 text-xl font-black text-slate-950">
+                        {activePreviewDocument.label}
+                      </h3>
+                    </div>
+
+                    <div className="flex flex-wrap gap-2">
+                      <button
+                        onClick={() => void handleOpenDocument(activePreviewDocument)}
+                        className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:border-indigo-200 hover:text-indigo-600"
+                      >
+                        <ExternalLink className="h-4 w-4" />
+                        Open
+                      </button>
+                      {activePreviewDocument.kind !== 'submission_link' && (
+                        <button
+                          onClick={() => void handleDownloadDocument(activePreviewDocument)}
+                          className="inline-flex items-center gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:border-indigo-200 hover:text-indigo-600"
+                        >
+                          <Download className="h-4 w-4" />
+                          Download
+                        </button>
+                      )}
+                      {isDirectlyPrintableAsset(activePreviewDocument.asset) && (
+                        <button
+                          onClick={() => void handlePrintDocument(activePreviewDocument)}
+                          className="rounded-xl bg-slate-950 px-3 py-2 text-xs font-bold text-white hover:bg-slate-800"
+                        >
+                          Print
+                        </button>
+                      )}
+                      <button
+                        onClick={() => setIsPreviewExpanded(false)}
+                        className="inline-flex h-9 w-9 items-center justify-center rounded-xl border border-slate-200 bg-white text-slate-500 hover:border-slate-300 hover:text-slate-700"
+                        aria-label="Close fullscreen preview"
+                      >
+                        <X className="h-4 w-4" />
+                      </button>
+                    </div>
+                  </div>
+
+                  <div className="mt-4">{renderPreviewSurface(true)}</div>
+                </div>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
     </div>
   );
 };

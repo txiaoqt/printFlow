@@ -24,6 +24,10 @@ import {
   summarizeStoredFiles,
   uploadOrderAssets,
 } from './lib/orderAssets';
+import {
+  getInitialOrderStatusForPaymentStatus,
+  getSyncedOrderStatusForPaymentStatus,
+} from './lib/orderStatusRules';
 import { isSupabaseConfigured, supabase } from './lib/supabase';
 import {
   AppMode,
@@ -50,7 +54,6 @@ interface AppContextType {
   authLoading: boolean;
   catalog: CatalogData;
   guestReferences: GuestReferenceEntry[];
-  isAdmin: boolean;
   loading: boolean;
   orders: Order[];
   refreshOrders: () => Promise<void>;
@@ -127,8 +130,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     };
   }, []);
 
-  const isAdmin = user?.role === 'admin';
-
   async function loadCatalog() {
     if (!supabase || !isSupabaseConfigured) {
       return EMPTY_CATALOG;
@@ -204,6 +205,15 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
+    if (await isAdminAuthUser(session.user.id)) {
+      await supabase.auth.signOut();
+      setUser(null);
+      setOrders([]);
+      setLoading(false);
+      setAuthLoading(false);
+      return;
+    }
+
     const resolvedUser = await fetchUserForSession(session);
     if (!resolvedUser) {
       setUser(null);
@@ -244,30 +254,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       });
     }
 
-    const { data: adminRow } = await supabase
-      .from('admin_accounts')
-      .select('*')
-      .eq('auth_user_id', session.user.id)
-      .eq('is_active', true)
-      .maybeSingle();
-
-    if (adminRow) {
-      return {
-        adminAccountId: adminRow.id,
-        authUserId: session.user.id,
-        contact: profile?.contact ?? '',
-        email: adminRow.email ?? email,
-        id: adminRow.id,
-        isActive: Boolean(adminRow.is_active),
-        name: adminRow.display_name ?? profile?.name ?? metadataName,
-        profileId: profile?.profileId,
-        role: 'admin',
-        sessionKind: 'admin',
-        username: adminRow.username ?? undefined,
-      };
+    if (!profile) {
+      return null;
     }
 
-    if (!profile) {
+    if (profile.role !== 'customer') {
       return null;
     }
 
@@ -276,6 +267,21 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     return profile;
+  }
+
+  async function isAdminAuthUser(authUserId: string) {
+    if (!supabase) {
+      return false;
+    }
+
+    const { data, error } = await supabase
+      .from('admin_accounts')
+      .select('id')
+      .eq('auth_user_id', authUserId)
+      .eq('is_active', true)
+      .maybeSingle();
+
+    return !error && Boolean(data?.id);
   }
 
   async function fetchProfileByAuthUserId(authUserId: string) {
@@ -356,16 +362,16 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
-    let query = supabase.from('print_orders').select('*').order('created_at', { ascending: false });
-
-    if (targetUser.role !== 'admin') {
-      if (!targetUser.profileId) {
-        setOrders([]);
-        return;
-      }
-
-      query = query.eq('profile_id', targetUser.profileId);
+    if (!targetUser.profileId) {
+      setOrders([]);
+      return;
     }
+
+    const query = supabase
+      .from('print_orders')
+      .select('*')
+      .eq('profile_id', targetUser.profileId)
+      .order('created_at', { ascending: false });
 
     const { data, error } = await query;
     if (error || !data) {
@@ -384,32 +390,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       };
     }
 
-    if (input.mode === 'admin') {
-      const lookup = await supabase.rpc('resolve_admin_login', {
-        p_username: input.identifier.trim(),
-      });
-
-      const resolved = Array.isArray(lookup.data) ? lookup.data[0] : lookup.data;
-      if (lookup.error || !resolved?.email || !resolved?.is_active) {
-        return {
-          error: 'Admin account not found or inactive.',
-          ok: false,
-        };
-      }
-
-      const { error } = await supabase.auth.signInWithPassword({
-        email: resolved.email,
-        password: input.password,
-      });
-
-      if (error) {
-        return { error: error.message, ok: false };
-      }
-
-      await supabase.rpc('record_admin_login');
-      return { ok: true, role: 'admin' };
-    }
-
     const { data, error } = await supabase.auth.signInWithPassword({
       email: input.identifier.trim(),
       password: input.password,
@@ -420,7 +400,23 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
 
     if (data.user) {
+      if (await isAdminAuthUser(data.user.id)) {
+        await supabase.auth.signOut();
+        return {
+          error: 'Admin accounts can only sign in through the separate admin portal.',
+          ok: false,
+        };
+      }
+
       const profile = await fetchProfileByAuthUserId(data.user.id);
+      if (profile && profile.role !== 'customer') {
+        await supabase.auth.signOut();
+        return {
+          error: 'This account is reserved for the admin portal.',
+          ok: false,
+        };
+      }
+
       if (profile && !profile.isActive) {
         await supabase.auth.signOut();
         return {
@@ -488,10 +484,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return;
     }
 
-    if (user?.role === 'admin') {
-      await supabase.rpc('record_admin_logout');
-    }
-
     await supabase.auth.signOut();
     setUser(null);
     setOrders([]);
@@ -528,12 +520,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
           )[0]
         : undefined;
 
-    const initialOrderStatus =
-      orderData.paymentStatus === PaymentStatus.PENDING_VERIFICATION
-        ? OrderStatus.PENDING_VERIFICATION
-        : orderData.paymentStatus === PaymentStatus.UNPAID
-          ? OrderStatus.PENDING_PAYMENT
-          : OrderStatus.SUBMITTED;
+    const initialOrderStatus = getInitialOrderStatusForPaymentStatus(orderData.paymentStatus);
 
     const payload = {
       admin_notes: null,
@@ -618,6 +605,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       return null;
     }
 
+    const currentOrder = orders.find((order) => order.id === id);
+
     const dbUpdates: Record<string, unknown> = {
       updated_at: new Date().toISOString(),
     };
@@ -630,6 +619,11 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
     }
     if (updates.paymentStatus) {
       dbUpdates.payment_status_code = PAYMENT_STATUS_LABEL_TO_CODE[updates.paymentStatus];
+      if (!updates.orderStatus) {
+        dbUpdates.order_status_code = ORDER_STATUS_LABEL_TO_CODE[
+          getSyncedOrderStatusForPaymentStatus(updates.paymentStatus, currentOrder?.orderStatus)
+        ];
+      }
     }
 
     const { data, error } = await supabase
@@ -696,7 +690,6 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       authLoading,
       catalog,
       guestReferences,
-      isAdmin,
       loading,
       orders,
       refreshOrders,
@@ -708,7 +701,7 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       updateOrder,
       user,
     }),
-    [appMode, authLoading, catalog, guestReferences, isAdmin, loading, orders, user],
+    [appMode, authLoading, catalog, guestReferences, loading, orders, user],
   );
 
   return <AppContext.Provider value={contextValue}>{children}</AppContext.Provider>;
@@ -793,7 +786,10 @@ function mapPaymentMethodRow(row: any): PaymentMethodOption {
 function mapOrderRow(row: any): Order {
   const submissionTypeCode = row.submission_type_code ?? 'file';
   const paymentStatusCode = row.payment_status_code ?? 'unpaid';
-  const orderStatusCode = row.order_status_code ?? 'submitted';
+  const fallbackOrderStatus = getInitialOrderStatusForPaymentStatus(
+    PAYMENT_STATUS_CODE_TO_LABEL[paymentStatusCode] ?? PaymentStatus.UNPAID,
+  );
+  const orderStatusCode = row.order_status_code ?? ORDER_STATUS_LABEL_TO_CODE[fallbackOrderStatus];
   const userTypeCode = row.user_type_code ?? 'guest';
   const submissionFiles = parseStoredSubmissionFiles(row.submission_files, row.submission_label);
   const fileNames = submissionFiles.map((asset) => asset.name);
@@ -811,7 +807,7 @@ function mapOrderRow(row: any): Order {
     fileNames,
     guestDeviceId: row.guest_device_id ?? null,
     id: row.id,
-    orderStatus: ORDER_STATUS_CODE_TO_LABEL[orderStatusCode] ?? OrderStatus.SUBMITTED,
+    orderStatus: ORDER_STATUS_CODE_TO_LABEL[orderStatusCode] ?? fallbackOrderStatus,
     pageCount: Number(row.page_count ?? 1),
     paymentMethod: row.payment_method_label ?? '',
     paymentMethodCode: row.payment_method_code ?? '',

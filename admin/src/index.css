@@ -1,0 +1,20 @@
+@import "../../src/index.css";
+
+:root {
+  --site-bg: #f2f6f7;
+  --site-surface: #ffffff;
+  --site-border: #d5e3e4;
+  --site-border-strong: #b8d0d2;
+  --site-primary: #0f766e;
+  --site-primary-strong: #115e59;
+  --site-primary-soft: #e7f5f3;
+  --site-focus-ring: rgba(15, 118, 110, 0.18);
+  --site-shadow-brand: 0 16px 32px -20px rgba(15, 118, 110, 0.28);
+  --site-shadow-brand-soft: 0 12px 24px -20px rgba(15, 118, 110, 0.16);
+}
+
+body {
+  background:
+    radial-gradient(circle at top, rgba(15, 118, 110, 0.08), transparent 30%),
+    linear-gradient(180deg, #fbfdfd 0%, #f2f6f7 58%, #f7fafb 100%);
+}

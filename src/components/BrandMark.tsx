@@ -11,7 +11,7 @@ export const BrandMark: React.FC<BrandMarkProps> = ({ className, iconClassName }
   return (
     <div
       className={cn(
-        'flex items-center justify-center rounded-xl bg-[#356AF6] shadow-lg shadow-blue-200 ring-1 ring-blue-100',
+        'ui-brand-shadow flex items-center justify-center rounded-xl bg-[var(--site-primary)] ring-1 ring-[var(--site-border)]',
         className,
       )}
     >

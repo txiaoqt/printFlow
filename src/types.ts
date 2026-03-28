@@ -61,7 +61,6 @@ export enum FinishingOption {
 }
 
 export type AppMode = 'supabase' | 'unconfigured';
-export type LoginMode = 'admin' | 'customer';
 export type SessionKind = 'admin' | 'customer';
 export type UserRole = 'customer' | 'admin';
 
@@ -210,7 +209,6 @@ export interface GuestReferenceEntry {
 
 export interface LoginInput {
   identifier: string;
-  mode: LoginMode;
   password: string;
 }
 

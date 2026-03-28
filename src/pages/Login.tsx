@@ -1,16 +1,14 @@
 import React, { useState } from 'react';
 import { motion } from 'motion/react';
-import { ArrowRight, Lock, Mail, Phone, Shield, User } from 'lucide-react';
+import { ArrowRight, Lock, Mail, Phone, User } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
 import { BrandMark } from '../components/BrandMark';
 import { APP_NAME } from '../constants';
 import { useApp } from '../store';
-import { LoginMode } from '../types';
 
 export const Login = () => {
   const { appMode, signIn } = useApp();
   const navigate = useNavigate();
-  const [mode, setMode] = useState<LoginMode>('customer');
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [error, setError] = useState('');
@@ -23,7 +21,6 @@ export const Login = () => {
 
     const result = await signIn({
       identifier,
-      mode,
       password,
     });
 
@@ -34,7 +31,7 @@ export const Login = () => {
       return;
     }
 
-    navigate(result.role === 'admin' ? '/admin' : '/dashboard');
+    navigate('/dashboard');
   };
 
   return (
@@ -42,7 +39,7 @@ export const Login = () => {
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="ui-mobile-surface space-y-6 rounded-[2rem] border border-slate-100 bg-white p-5 shadow-2xl shadow-indigo-100 sm:space-y-8 sm:rounded-[2.5rem] sm:p-10"
+        className="ui-mobile-surface ui-brand-shadow space-y-6 rounded-[2rem] border border-[var(--site-border)] bg-white p-5 sm:space-y-8 sm:rounded-[2.5rem] sm:p-10"
       >
         <div className="text-center space-y-2">
           <BrandMark
@@ -51,50 +48,23 @@ export const Login = () => {
           />
           <h2 className="ui-section-title ui-display text-slate-900 sm:text-[2.3rem]">Welcome Back</h2>
           <p className="ui-body-copy text-slate-500">
-            Sign in as a customer or admin to continue in {APP_NAME}.
+            Sign in to your customer account to continue in {APP_NAME}.
           </p>
-        </div>
-
-        <div className="grid grid-cols-2 gap-2 rounded-2xl bg-slate-100 p-2">
-          <button
-            type="button"
-            onClick={() => setMode('customer')}
-            className={`ui-accent-copy rounded-xl px-4 py-3 text-base transition-colors ${
-              mode === 'customer' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500'
-            }`}
-          >
-            Customer
-          </button>
-          <button
-            type="button"
-            onClick={() => setMode('admin')}
-            className={`ui-accent-copy rounded-xl px-4 py-3 text-base transition-colors ${
-              mode === 'admin' ? 'bg-white text-indigo-700 shadow-sm' : 'text-slate-500'
-            }`}
-          >
-            Admin
-          </button>
         </div>
 
         <form onSubmit={handleLogin} className="space-y-6">
           <div className="space-y-2">
-            <label className="ui-label-copy font-bold text-slate-700">
-              {mode === 'admin' ? 'Username' : 'Email Address'}
-            </label>
+            <label className="ui-label-copy font-bold text-slate-700">Email Address</label>
             <div className="relative">
               <input
-                type={mode === 'admin' ? 'text' : 'email'}
+                type="email"
                 value={identifier}
                 onChange={(event) => setIdentifier(event.target.value)}
-                className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-3.5 pl-12 pr-4 outline-none transition-all focus:ring-2 focus:ring-indigo-500 sm:py-4"
-                placeholder={mode === 'admin' ? 'admin username' : 'your@email.com'}
+                className="ui-site-field w-full rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)]/25 py-3.5 pl-12 pr-4 sm:py-4"
+                placeholder="your@email.com"
                 required
               />
-              {mode === 'admin' ? (
-                <Shield className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
-              ) : (
-                <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
-              )}
+              <Mail className="absolute left-4 top-1/2 -translate-y-1/2 text-slate-400 w-5 h-5" />
             </div>
           </div>
 
@@ -105,7 +75,7 @@ export const Login = () => {
                 type="password"
                 value={password}
                 onChange={(event) => setPassword(event.target.value)}
-                className="w-full rounded-2xl border border-slate-200 bg-slate-50 py-3.5 pl-12 pr-4 outline-none transition-all focus:ring-2 focus:ring-indigo-500 sm:py-4"
+                className="ui-site-field w-full rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)]/25 py-3.5 pl-12 pr-4 sm:py-4"
                 placeholder="Enter your password"
                 required
               />
@@ -129,9 +99,9 @@ export const Login = () => {
           <button
             type="submit"
             disabled={isSubmitting || appMode === 'unconfigured'}
-            className="ui-accent-copy group flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 py-4 text-white shadow-lg shadow-indigo-100 transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="ui-accent-copy ui-brand-shadow group flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--site-primary)] py-4 text-white transition-colors hover:bg-[var(--site-primary-strong)] disabled:cursor-not-allowed disabled:opacity-60"
           >
-            {isSubmitting ? 'Signing In...' : `Login as ${mode === 'admin' ? 'Admin' : 'Customer'}`}
+            {isSubmitting ? 'Signing In...' : 'Login'}
             <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
           </button>
         </form>
@@ -139,13 +109,12 @@ export const Login = () => {
         <div className="text-center pt-4 border-t border-slate-100">
           <p className="ui-secondary-copy text-slate-500 font-medium">
             Don&apos;t have an account?{' '}
-            <Link to="/register" className="ui-accent-copy text-indigo-600 hover:underline">
+            <Link to="/register" className="ui-accent-copy text-[var(--site-primary)] hover:underline">
               Register Now
             </Link>
           </p>
         </div>
       </motion.div>
-
     </div>
   );
 };
@@ -190,7 +159,7 @@ export const Register = () => {
       <motion.div
         initial={{ opacity: 0, y: 20 }}
         animate={{ opacity: 1, y: 0 }}
-        className="ui-mobile-surface space-y-6 rounded-[2rem] border border-slate-100 bg-white p-5 shadow-2xl shadow-indigo-100 sm:space-y-8 sm:rounded-[2.5rem] sm:p-10"
+        className="ui-mobile-surface ui-brand-shadow space-y-6 rounded-[2rem] border border-[var(--site-border)] bg-white p-5 sm:space-y-8 sm:rounded-[2.5rem] sm:p-10"
       >
         <div className="text-center space-y-2">
           <h2 className="ui-section-title ui-display text-slate-900 sm:text-[2.3rem]">Join {APP_NAME}</h2>
@@ -209,7 +178,7 @@ export const Register = () => {
                 onChange={(event) =>
                   setFormData((prev) => ({ ...prev, name: event.target.value }))
                 }
-                className="w-full pl-12 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+                className="ui-site-field w-full rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)]/25 py-3 pl-12 pr-4"
                 placeholder="John Doe"
                 required
               />
@@ -226,7 +195,7 @@ export const Register = () => {
                 onChange={(event) =>
                   setFormData((prev) => ({ ...prev, email: event.target.value }))
                 }
-                className="w-full pl-12 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+                className="ui-site-field w-full rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)]/25 py-3 pl-12 pr-4"
                 placeholder="your@email.com"
                 required
               />
@@ -243,7 +212,7 @@ export const Register = () => {
                 onChange={(event) =>
                   setFormData((prev) => ({ ...prev, contact: event.target.value }))
                 }
-                className="w-full pl-12 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+                className="ui-site-field w-full rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)]/25 py-3 pl-12 pr-4"
                 placeholder="09XXXXXXXXX"
                 required
               />
@@ -260,7 +229,7 @@ export const Register = () => {
                 onChange={(event) =>
                   setFormData((prev) => ({ ...prev, password: event.target.value }))
                 }
-                className="w-full pl-12 pr-4 py-3 bg-slate-50 border border-slate-200 rounded-2xl focus:ring-2 focus:ring-indigo-500 outline-none transition-all"
+                className="ui-site-field w-full rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)]/25 py-3 pl-12 pr-4"
                 placeholder="Create a password"
                 required
               />
@@ -283,7 +252,7 @@ export const Register = () => {
           <button
             type="submit"
             disabled={isSubmitting || appMode === 'unconfigured'}
-            className="ui-accent-copy mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 py-4 text-white shadow-lg shadow-indigo-100 transition-colors hover:bg-indigo-700 disabled:cursor-not-allowed disabled:opacity-60"
+            className="ui-accent-copy ui-brand-shadow mt-4 flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--site-primary)] py-4 text-white transition-colors hover:bg-[var(--site-primary-strong)] disabled:cursor-not-allowed disabled:opacity-60"
           >
             {isSubmitting ? 'Creating Account...' : 'Register'}
             <ArrowRight className="w-5 h-5 group-hover:translate-x-1 transition-transform" />
@@ -293,7 +262,7 @@ export const Register = () => {
         <div className="text-center pt-4 border-t border-slate-100">
           <p className="ui-secondary-copy text-slate-500 font-medium">
             Already have an account?{' '}
-            <Link to="/login" className="ui-accent-copy text-indigo-600 hover:underline">
+            <Link to="/login" className="ui-accent-copy text-[var(--site-primary)] hover:underline">
               Login Now
             </Link>
           </p>

@@ -3,7 +3,6 @@ import { BrowserRouter as Router, Navigate, Route, Routes, useLocation } from 'r
 import { Layout } from './components/Layout';
 import { APP_NAME } from './constants';
 import { AppProvider, useApp } from './store';
-import { AdminDashboard } from './pages/AdminDashboard';
 import { About } from './pages/About';
 import { CreateOrder } from './pages/CreateOrder';
 import { Dashboard } from './pages/Dashboard';
@@ -12,13 +11,11 @@ import { GuestEntry } from './pages/GuestEntry';
 import { Landing } from './pages/Landing';
 import { Login, Register } from './pages/Login';
 import { OrderConfirmation } from './pages/OrderConfirmation';
+import { OrderHistory } from './pages/OrderHistory';
 import { OrderTracking } from './pages/OrderTracking';
 
-const ProtectedRoute: React.FC<{ children: React.ReactNode; adminOnly?: boolean }> = ({
-  children,
-  adminOnly,
-}) => {
-  const { user, isAdmin, authLoading } = useApp();
+const ProtectedRoute: React.FC<{ children: React.ReactNode }> = ({ children }) => {
+  const { user, authLoading } = useApp();
 
   if (authLoading) {
     return (
@@ -30,10 +27,6 @@ const ProtectedRoute: React.FC<{ children: React.ReactNode; adminOnly?: boolean 
 
   if (!user) {
     return <Navigate to="/login" replace />;
-  }
-
-  if (adminOnly && !isAdmin) {
-    return <Navigate to="/dashboard" replace />;
   }
 
   return <>{children}</>;
@@ -81,18 +74,18 @@ const AppRoutes = () => {
         <Route path="/confirmation" element={<OrderConfirmation />} />
         <Route path="/track" element={<OrderTracking />} />
         <Route
-          path="/dashboard"
+          path="/history"
           element={
             <ProtectedRoute>
-              <Dashboard />
+              <OrderHistory />
             </ProtectedRoute>
           }
         />
         <Route
-          path="/admin/*"
+          path="/dashboard"
           element={
-            <ProtectedRoute adminOnly>
-              <AdminDashboard />
+            <ProtectedRoute>
+              <Dashboard />
             </ProtectedRoute>
           }
         />

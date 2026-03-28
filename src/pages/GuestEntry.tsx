@@ -5,7 +5,7 @@ import { Link, Navigate, useNavigate } from 'react-router-dom';
 import { useApp } from '../store';
 
 export const GuestEntry = () => {
-  const { authLoading, isAdmin, user } = useApp();
+  const { authLoading, user } = useApp();
   const navigate = useNavigate();
 
   if (authLoading) {
@@ -13,7 +13,7 @@ export const GuestEntry = () => {
   }
 
   if (user) {
-    return <Navigate to={isAdmin ? '/admin' : '/create-order'} replace />;
+    return <Navigate to="/create-order" replace />;
   }
 
   return (
@@ -36,7 +36,7 @@ export const GuestEntry = () => {
         </div>
 
         <div className="ui-mobile-card-lg flex items-start gap-3 rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)]/70 p-4 text-left sm:gap-4 sm:p-6">
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[var(--site-primary)] shadow-sm shadow-blue-50">
+          <div className="ui-brand-soft-shadow flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-white text-[var(--site-primary)]">
             <Info className="h-5 w-5" />
           </div>
           <p className="ui-secondary-copy font-medium text-[var(--site-primary-strong)]">
@@ -48,7 +48,7 @@ export const GuestEntry = () => {
         <div className="space-y-4">
           <button
             onClick={() => navigate('/create-order')}
-            className="ui-accent-copy group flex w-full items-center justify-center gap-3 rounded-2xl bg-[var(--site-primary)] py-4 text-base text-white shadow-xl shadow-blue-100 transition-colors hover:bg-[var(--site-primary-strong)] sm:py-5 sm:text-lg"
+            className="ui-accent-copy ui-brand-shadow group flex w-full items-center justify-center gap-3 rounded-2xl bg-[var(--site-primary)] py-4 text-base text-white transition-colors hover:bg-[var(--site-primary-strong)] sm:py-5 sm:text-lg"
           >
             Start as Guest
             <ArrowRight className="h-6 w-6 transition-transform group-hover:translate-x-1" />

@@ -1,83 +1,145 @@
 import React from 'react';
 import { Link } from 'react-router-dom';
 import { Plus, Clock, CheckCircle, Printer, CreditCard, History, Copy } from 'lucide-react';
+import { getCustomerOrderStatusLabel } from '../lib/orderStatusUi';
 import { useApp } from '../store';
-import { OrderStatus } from '../types';
+import { OrderStatus, PaymentStatus } from '../types';
 import { cn, formatCurrency } from '../utils';
-import { motion } from 'motion/react';
+import { AnimatePresence, motion } from 'motion/react';
 
 export const Dashboard = () => {
   const { user, orders } = useApp();
   const userOrders = orders;
-  const activeOrders = userOrders.filter(o => o.orderStatus !== OrderStatus.COMPLETED && o.orderStatus !== OrderStatus.CANCELLED);
-  const recentOrders = userOrders.filter(o => o.orderStatus === OrderStatus.COMPLETED || o.orderStatus === OrderStatus.CANCELLED).slice(0, 5);
+  const activeOrders = userOrders.filter(
+    (o) => o.orderStatus !== OrderStatus.COMPLETED && o.orderStatus !== OrderStatus.CANCELLED,
+  );
+  const paidOrders = userOrders.filter((order) => order.paymentStatus === PaymentStatus.PAID);
+  const actualSpent = paidOrders.reduce((sum, order) => sum + order.estimatedTotal, 0);
+  const [copiedReference, setCopiedReference] = React.useState('');
+
+  React.useEffect(() => {
+    if (!copiedReference) {
+      return;
+    }
+
+    const timeoutId = window.setTimeout(() => {
+      setCopiedReference('');
+    }, 1500);
+
+    return () => {
+      window.clearTimeout(timeoutId);
+    };
+  }, [copiedReference]);
+
+  async function handleCopyReference(referenceNumber: string) {
+    try {
+      await navigator.clipboard.writeText(referenceNumber);
+      setCopiedReference(referenceNumber);
+    } catch {
+      setCopiedReference('');
+    }
+  }
 
   return (
     <div className="ui-interaction-page space-y-8 px-1 pb-12 sm:px-0 sm:space-y-12 sm:pb-20">
-      {/* Welcome Header */}
-      <header className="flex flex-col justify-between gap-4 md:flex-row md:items-center md:gap-6">
-        <div className="space-y-2">
-          <h1 className="ui-display text-2xl text-slate-900 sm:text-3xl">Welcome back, {user?.name}!</h1>
-          <p className="ui-body-copy text-slate-500">You have {activeOrders.length} active print orders today.</p>
+      <header className="space-y-4">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <div className="space-y-2">
+            <p className="ui-accent-kicker text-xs uppercase text-[var(--site-primary)]">
+              Dashboard
+            </p>
+            <h1 className="ui-page-title text-slate-950">
+              Welcome back, {user?.name}!
+            </h1>
+          </div>
+          <Link
+            to="/create-order"
+            className="ui-accent-copy ui-brand-shadow group flex w-full items-center justify-center gap-2 rounded-2xl bg-[var(--site-primary)] px-5 py-3.5 text-white transition-colors hover:bg-[var(--site-primary-strong)] sm:w-auto sm:px-8 sm:py-4"
+          >
+            <Plus className="h-5 w-5 transition-transform group-hover:rotate-90" />
+            New Print Order
+          </Link>
         </div>
-        <Link
-          to="/create-order"
-          className="ui-accent-copy group flex w-full items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3.5 text-white shadow-xl shadow-indigo-100 transition-colors hover:bg-indigo-700 sm:w-auto sm:px-8 sm:py-4"
-        >
-          <Plus className="w-5 h-5 group-hover:rotate-90 transition-transform" />
-          New Print Order
-        </Link>
       </header>
 
-      {/* Stats Cards */}
       <div className="grid grid-cols-1 gap-3 min-[420px]:grid-cols-2 sm:gap-6 lg:grid-cols-4">
         {[
           { label: 'Total Orders', value: userOrders.length, icon: History, color: 'indigo' },
           { label: 'Active Jobs', value: activeOrders.length, icon: Clock, color: 'amber' },
-          { label: 'Completed', value: userOrders.filter(o => o.orderStatus === OrderStatus.COMPLETED).length, icon: CheckCircle, color: 'green' },
-          { label: 'Total Spent', value: formatCurrency(userOrders.reduce((acc, o) => acc + o.estimatedTotal, 0)), icon: CreditCard, color: 'purple' },
+          {
+            label: 'Completed',
+            value: userOrders.filter((o) => o.orderStatus === OrderStatus.COMPLETED).length,
+            icon: CheckCircle,
+            color: 'green',
+          },
+          {
+            label: 'Actual Spent',
+            value: formatCurrency(actualSpent),
+            icon: CreditCard,
+            color: 'purple',
+          },
         ].map((stat, idx) => (
-          <div key={idx} className="ui-mobile-card-lg flex items-center gap-3 rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-sm sm:gap-6 sm:rounded-3xl sm:p-6">
-            <div className={cn(
-              "flex h-10 w-10 items-center justify-center rounded-xl sm:h-12 sm:w-12 sm:rounded-2xl",
-              stat.color === 'indigo' ? "bg-indigo-50 text-indigo-600" :
-              stat.color === 'amber' ? "bg-amber-50 text-amber-600" :
-              stat.color === 'green' ? "bg-green-50 text-green-600" :
-              "bg-purple-50 text-purple-600"
-            )}>
+          <div
+            key={idx}
+            className="ui-mobile-card-lg flex items-center gap-3 rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-sm sm:gap-6 sm:rounded-3xl sm:p-6"
+          >
+            <div
+              className={cn(
+                'flex h-10 w-10 items-center justify-center rounded-xl sm:h-12 sm:w-12 sm:rounded-2xl',
+                stat.color === 'indigo'
+                  ? 'bg-[var(--site-primary-soft)] text-[var(--site-primary)]'
+                  : stat.color === 'amber'
+                    ? 'bg-[var(--site-warning-soft)] text-[var(--site-warning)]'
+                    : stat.color === 'green'
+                      ? 'bg-[var(--site-success-soft)] text-[var(--site-success)]'
+                      : 'bg-[var(--site-accent-soft)] text-[var(--site-accent)]',
+              )}
+            >
               <stat.icon className="h-5 w-5 sm:h-6 sm:w-6" />
             </div>
             <div className="min-w-0">
-              <p className="text-[10px] font-bold uppercase tracking-[0.2em] text-slate-400 sm:text-xs sm:tracking-widest">{stat.label}</p>
-              <p className="ui-metric truncate text-base text-slate-900 sm:text-xl">{stat.value}</p>
+              <p className="ui-accent-kicker text-[10px] uppercase text-slate-400 sm:text-xs">
+                {stat.label}
+              </p>
+              <p className="ui-metric mt-1 text-lg text-slate-900 sm:text-[1.75rem]">
+                {stat.value}
+              </p>
             </div>
           </div>
         ))}
       </div>
 
-      {/* Active Orders */}
       <section className="space-y-4 sm:space-y-6">
         <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between sm:gap-3">
-          <h2 className="text-xl font-black text-slate-900 sm:text-2xl">Active Orders</h2>
-          <Link to="/track" className="ui-accent-copy text-sm text-indigo-600 hover:underline">View All</Link>
+          <h2 className="ui-section-title text-slate-900 sm:text-[2rem]">Active Orders</h2>
+          <Link
+            to="/track"
+            className="ui-accent-copy text-sm text-[var(--site-primary)] hover:underline"
+          >
+            View All
+          </Link>
         </div>
         
-        <div className="grid grid-cols-1 gap-4 sm:gap-6 md:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 sm:gap-6 xl:grid-cols-3">
           {activeOrders.length > 0 ? activeOrders.map((order) => (
             <motion.div
               key={order.id}
               initial={{ opacity: 0, y: 20 }}
               animate={{ opacity: 1, y: 0 }}
-              className="ui-mobile-card-lg group space-y-4 rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-lg transition-all hover:border-indigo-200 sm:space-y-6 sm:rounded-[2rem] sm:p-6"
+              className="ui-mobile-card-lg ui-surface-shadow group space-y-4 rounded-[1.5rem] border border-[var(--site-border)] bg-white p-4 transition-all hover:border-[var(--site-border-strong)] sm:space-y-6 sm:rounded-[2rem] sm:p-6"
             >
-              <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
-                <div className="space-y-1">
-                  <p className="text-[10px] font-black text-slate-400 uppercase tracking-widest">#{order.referenceNumber}</p>
-                  <h3 className="ui-accent-copy max-w-full break-words text-sm text-slate-900 sm:text-base sm:truncate">{order.fileName || 'Untitled Order'}</h3>
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] items-start gap-3">
+                <div className="min-w-0 space-y-1">
+                  <p className="ui-accent-kicker text-[10px] uppercase text-slate-400">
+                    #{order.referenceNumber}
+                  </p>
+                  <h3 className="ui-card-title ui-accent-copy break-words pr-2 text-slate-900">
+                    {order.fileName || 'Untitled Order'}
+                  </h3>
                 </div>
-                <div className="text-left sm:text-right">
-                  <p className="text-xs font-bold text-slate-400 uppercase tracking-widest">Queue</p>
-                  <p className="ui-metric text-lg text-indigo-600 sm:text-xl">#{order.queueNumber}</p>
+                <div className="shrink-0 rounded-2xl bg-[var(--site-primary-soft)] px-3 py-2 text-right">
+                  <p className="ui-accent-kicker text-[10px] uppercase text-slate-400">Queue</p>
+                  <p className="ui-metric text-lg text-[var(--site-primary)] sm:text-xl">#{order.queueNumber}</p>
                 </div>
               </div>
 
@@ -86,26 +148,30 @@ export const Dashboard = () => {
                   <Printer className="w-5 h-5" />
                 </div>
                 <div className="flex-1">
-                  <p className="text-xs text-slate-400 font-bold">Status</p>
-                  <p className="text-sm font-bold text-slate-700">{order.orderStatus}</p>
+                  <p className="ui-accent-kicker text-[10px] uppercase text-slate-400">Status</p>
+                  <p className="ui-card-title mt-1 text-slate-700">
+                    {getCustomerOrderStatusLabel(order)}
+                  </p>
                 </div>
                 <div className="text-right">
-                  <p className="text-xs text-slate-400 font-bold">Amount</p>
-                  <p className="text-sm font-bold text-slate-700">{formatCurrency(order.estimatedTotal)}</p>
+                  <p className="ui-accent-kicker text-[10px] uppercase text-slate-400">Amount</p>
+                  <p className="ui-card-title mt-1 text-slate-700">
+                    {formatCurrency(order.estimatedTotal)}
+                  </p>
                 </div>
               </div>
 
-              <div className="flex gap-2">
+              <div className="flex flex-col gap-2 sm:flex-row">
                 <Link
                   to="/track"
                   state={{ referenceNumber: order.referenceNumber }}
-                  className="ui-accent-copy flex-1 rounded-xl bg-indigo-50 py-3 text-center text-sm text-indigo-600 transition-colors hover:bg-indigo-100"
+                  className="ui-accent-copy flex-1 rounded-xl bg-[var(--site-primary-soft)] py-3 text-center text-sm text-[var(--site-primary)] transition-colors hover:bg-[#e4eeff]"
                 >
                   Track
                 </Link>
                 <button
-                  onClick={() => void navigator.clipboard.writeText(order.referenceNumber)}
-                  className="px-4 py-3 bg-slate-50 text-slate-400 rounded-xl hover:text-slate-600 transition-colors"
+                  onClick={() => void handleCopyReference(order.referenceNumber)}
+                  className="flex min-h-12 items-center justify-center rounded-xl bg-slate-50 px-4 py-3 text-slate-400 transition-colors hover:text-slate-600 sm:w-12"
                   title="Copy reference number"
                 >
                   <Copy className="w-5 h-5" />
@@ -121,77 +187,31 @@ export const Dashboard = () => {
         </div>
       </section>
 
-      {/* Recent History */}
-      <section className="space-y-4 sm:space-y-6">
-        <h2 className="text-xl font-black text-slate-900 sm:text-2xl">Recent History</h2>
-        <div className="space-y-3 md:hidden">
-          {recentOrders.length > 0 ? recentOrders.map((order) => (
-            <div key={order.id} className="space-y-3 rounded-[1.5rem] border border-slate-100 bg-white p-4 shadow-sm">
-              <div className="space-y-1">
-                <p className="text-[10px] font-black uppercase tracking-widest text-slate-400">{order.referenceNumber}</p>
-                <p className="ui-accent-copy text-sm text-slate-900">{order.fileName || 'Untitled'}</p>
+      <AnimatePresence>
+        {copiedReference && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            className="fixed inset-0 z-[60] flex items-center justify-center bg-slate-950/25 px-4 backdrop-blur-sm"
+          >
+            <motion.div
+              initial={{ opacity: 0, scale: 0.96, y: 12 }}
+              animate={{ opacity: 1, scale: 1, y: 0 }}
+              exit={{ opacity: 0, scale: 0.98, y: 8 }}
+              className="w-full max-w-sm rounded-[1.75rem] border border-white/70 bg-white p-5 text-center shadow-2xl shadow-slate-900/15 sm:p-6"
+            >
+              <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-full bg-[var(--site-success-soft)] text-[var(--site-success)]">
+                <CheckCircle className="h-6 w-6" />
               </div>
-              <div className="grid grid-cols-2 gap-3 text-sm">
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Date</p>
-                  <p className="font-semibold text-slate-700">{new Date(order.submittedAt).toLocaleDateString()}</p>
-                </div>
-                <div>
-                  <p className="text-[10px] font-bold uppercase tracking-widest text-slate-400">Amount</p>
-                  <p className="font-semibold text-slate-700">{formatCurrency(order.estimatedTotal)}</p>
-                </div>
-              </div>
-              <span className={cn(
-                "inline-flex rounded-full px-2.5 py-1 text-[10px] font-black uppercase",
-                order.orderStatus === OrderStatus.COMPLETED ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"
-              )}>
-                {order.orderStatus}
-              </span>
-            </div>
-          )) : (
-            <div className="rounded-[1.5rem] border border-dashed border-slate-200 bg-white px-4 py-8 text-center text-sm font-medium italic text-slate-300">
-              No order history yet.
-            </div>
-          )}
-        </div>
-        <div className="hidden overflow-x-auto rounded-[2rem] border border-slate-100 bg-white shadow-sm md:block">
-          <table className="w-full text-left">
-            <thead>
-              <tr className="bg-slate-50 border-b border-slate-100">
-                <th className="px-8 py-4 text-xs font-bold text-slate-400 uppercase tracking-widest">Reference</th>
-                <th className="px-8 py-4 text-xs font-bold text-slate-400 uppercase tracking-widest">File Name</th>
-                <th className="px-8 py-4 text-xs font-bold text-slate-400 uppercase tracking-widest">Date</th>
-                <th className="px-8 py-4 text-xs font-bold text-slate-400 uppercase tracking-widest">Amount</th>
-                <th className="px-8 py-4 text-xs font-bold text-slate-400 uppercase tracking-widest">Status</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-50">
-              {recentOrders.length > 0 ? recentOrders.map((order) => (
-                <tr key={order.id} className="hover:bg-slate-50/50 transition-colors">
-                  <td className="ui-accent-copy px-8 py-4 text-slate-900">{order.referenceNumber}</td>
-                  <td className="px-8 py-4 text-slate-600">{order.fileName || 'Untitled'}</td>
-                  <td className="px-8 py-4 text-slate-400 text-sm">{new Date(order.submittedAt).toLocaleDateString()}</td>
-                  <td className="ui-metric px-8 py-4 text-slate-900">{formatCurrency(order.estimatedTotal)}</td>
-                  <td className="px-8 py-4">
-                    <span className={cn(
-                      "text-[10px] font-black uppercase px-2 py-1 rounded-full",
-                      order.orderStatus === OrderStatus.COMPLETED ? "bg-green-100 text-green-700" : "bg-red-100 text-red-700"
-                    )}>
-                      {order.orderStatus}
-                    </span>
-                  </td>
-                </tr>
-              )) : (
-                <tr>
-                  <td colSpan={5} className="px-8 py-12 text-center text-slate-300 font-medium italic">
-                    No order history yet.
-                  </td>
-                </tr>
-              )}
-            </tbody>
-          </table>
-        </div>
-      </section>
+              <p className="ui-card-title ui-accent-copy mt-4 text-slate-900">
+                Successfully copied
+              </p>
+              <p className="ui-secondary-copy mt-2 break-all text-slate-500">{copiedReference}</p>
+            </motion.div>
+          </motion.div>
+        )}
+      </AnimatePresence>
     </div>
   );
 };

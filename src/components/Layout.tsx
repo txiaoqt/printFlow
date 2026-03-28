@@ -9,7 +9,7 @@ import {
   LogOut,
   Menu,
   Printer,
-  Settings,
+  Search,
   X,
 } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
@@ -19,13 +19,12 @@ import { useApp } from '../store';
 import { cn } from '../utils';
 
 export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const { user, signOut, isAdmin } = useApp();
+  const { user, signOut } = useApp();
   const location = useLocation();
   const navigate = useNavigate();
   const [isMobileMenuOpen, setIsMobileMenuOpen] = React.useState(false);
   const [isLogoutPromptOpen, setIsLogoutPromptOpen] = React.useState(false);
   const [isSigningOut, setIsSigningOut] = React.useState(false);
-  const isAdminPage = location.pathname.startsWith('/admin');
 
   React.useEffect(() => {
     setIsMobileMenuOpen(false);
@@ -62,31 +61,29 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
     }
   };
 
-  const brandPath = isAdmin ? '/admin' : '/';
-  const navItems = isAdmin
-    ? [{ icon: Settings, name: 'Admin', path: '/admin', show: true }]
-    : [
-        { icon: Printer, name: 'Home', path: '/', show: true },
-        { icon: FileText, name: 'About', path: '/about', show: true },
-        { icon: HelpCircle, name: 'FAQs', path: '/faq', show: true },
-        { icon: LayoutDashboard, name: 'Dashboard', path: '/dashboard', show: !!user },
-        { icon: History, name: 'Track Order', path: '/track', show: true },
-      ];
+  const brandPath = '/';
+  const navItems = [
+    { icon: Printer, name: 'Home', path: '/', show: true },
+    { icon: FileText, name: 'About', path: '/about', show: true },
+    { icon: HelpCircle, name: 'FAQs', path: '/faq', show: true },
+    { icon: LayoutDashboard, name: 'Dashboard', path: '/dashboard', show: !!user },
+    { icon: History, name: 'History', path: '/history', show: !!user },
+    { icon: Search, name: 'Track Order', path: '/track', show: true },
+  ];
 
-  const footerLinks = isAdmin
-    ? []
-    : [
-        { href: '/', label: 'Home' },
-        { href: '/about', label: 'About' },
-        { href: '/faq', label: 'FAQs' },
-        { href: '/track', label: 'Track Order' },
-        ...(!user ? [{ href: '/guest', label: 'Guest Order' }] : []),
-      ];
+  const footerLinks = [
+    { href: '/', label: 'Home' },
+    { href: '/about', label: 'About' },
+    { href: '/faq', label: 'FAQs' },
+    ...(user ? [{ href: '/history', label: 'History' }] : []),
+    { href: '/track', label: 'Track Order' },
+    ...(!user ? [{ href: '/guest', label: 'Guest Order' }] : []),
+  ];
 
   return (
     <div className="flex min-h-screen flex-col bg-transparent font-sans text-slate-900">
       <header className="sticky top-0 z-50 border-b border-[var(--site-border)] bg-white/92 backdrop-blur-md">
-        <div className={cn('mx-auto px-4 sm:px-6 lg:px-8', isAdminPage ? 'max-w-[1680px]' : 'max-w-7xl')}>
+        <div className="mx-auto max-w-7xl px-4 sm:px-6 lg:px-8">
           <div className="flex h-14 items-center justify-between sm:h-16">
             <Link to={brandPath} className="flex items-center gap-2 group">
               <BrandMark
@@ -98,7 +95,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               </span>
             </Link>
 
-            <nav className="hidden md:flex items-center gap-1">
+            <nav className="hidden md:flex flex-1 items-center justify-center gap-1 px-2">
               {navItems
                 .filter((item) => item.show)
                 .map((item) => (
@@ -106,7 +103,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                     key={item.path}
                     to={item.path}
                     className={cn(
-                      'px-4 py-2 rounded-lg text-base font-medium transition-colors flex items-center gap-2',
+                      'shrink-0 flex items-center gap-2 rounded-lg px-3 py-2 text-sm font-medium transition-colors lg:px-4 lg:text-base whitespace-nowrap',
                       location.pathname.startsWith(item.path) && item.path !== '/'
                         ? 'bg-[var(--site-primary-soft)] text-[var(--site-primary)]'
                       : location.pathname === item.path
@@ -125,9 +122,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                 <div className="flex items-center gap-4">
                   <div className="flex flex-col items-end">
                     <span className="ui-label-copy font-semibold text-slate-900">{user.name}</span>
-                    <span className="ui-caption-copy text-slate-500 capitalize">
-                      {isAdmin ? user.username || user.role : user.role}
-                    </span>
+                    <span className="ui-caption-copy text-slate-500 capitalize">{user.role}</span>
                   </div>
                   <button
                     onClick={handleRequestLogout}
@@ -140,7 +135,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               ) : (
                 <Link
                   to="/login"
-                  className="ui-accent-copy flex items-center gap-2 rounded-xl bg-[var(--site-primary)] px-5 py-2 text-base text-white shadow-md shadow-blue-100 transition-colors hover:bg-[var(--site-primary-strong)]"
+                  className="ui-accent-copy ui-brand-shadow flex items-center gap-2 rounded-xl bg-[var(--site-primary)] px-5 py-2 text-base text-white transition-colors hover:bg-[var(--site-primary-strong)]"
                 >
                   <LogIn className="w-4 h-4" />
                   Login
@@ -186,10 +181,10 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
                           key={item.path}
                           to={item.path}
                           onClick={() => setIsMobileMenuOpen(false)}
-                          className={cn(
-                            'flex items-center gap-3 rounded-2xl px-4 py-3 text-base font-medium transition-colors',
-                            location.pathname.startsWith(item.path) && item.path !== '/'
-                              ? 'bg-[var(--site-primary-soft)] text-[var(--site-primary)]'
+                    className={cn(
+                      'flex items-center gap-3 rounded-2xl px-4 py-3 text-base font-medium transition-colors whitespace-nowrap',
+                      location.pathname.startsWith(item.path) && item.path !== '/'
+                        ? 'bg-[var(--site-primary-soft)] text-[var(--site-primary)]'
                             : location.pathname === item.path
                                 ? 'bg-[var(--site-primary-soft)] text-[var(--site-primary)]'
                                 : 'text-slate-600 hover:bg-[var(--site-primary-soft)]',
@@ -274,18 +269,12 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
       </AnimatePresence>
 
       <main className="flex-grow">
-        <div
-          className={cn(
-            'mx-auto px-4 py-4 sm:px-6 sm:py-8 lg:px-8',
-            isAdminPage ? 'max-w-[1680px]' : 'max-w-7xl',
-          )}
-        >
+        <div className="mx-auto max-w-7xl px-4 py-4 sm:px-6 sm:py-8 lg:px-8">
           {children}
         </div>
       </main>
 
-      {!isAdminPage && (
-        <footer className="border-t border-[var(--site-border)] bg-white/88 py-8 backdrop-blur-sm sm:py-10">
+      <footer className="border-t border-[var(--site-border)] bg-white/88 py-8 backdrop-blur-sm sm:py-10">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-6 md:grid-cols-4 md:gap-8">
             <div className="col-span-1 md:col-span-2">
@@ -298,20 +287,18 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
               </p>
             </div>
 
-            {!isAdmin && (
-              <div>
-                <h4 className="ui-card-title mb-3 text-slate-900 sm:mb-4">Quick Links</h4>
-                <ul className="ui-secondary-copy space-y-2 text-slate-500">
-                  {footerLinks.map((item) => (
-                    <li key={item.href}>
-                      <Link to={item.href} className="hover:text-[var(--site-primary)]">
-                        {item.label}
-                      </Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
+            <div>
+              <h4 className="ui-card-title mb-3 text-slate-900 sm:mb-4">Quick Links</h4>
+              <ul className="ui-secondary-copy space-y-2 text-slate-500">
+                {footerLinks.map((item) => (
+                  <li key={item.href}>
+                    <Link to={item.href} className="hover:text-[var(--site-primary)]">
+                      {item.label}
+                    </Link>
+                  </li>
+                ))}
+              </ul>
+            </div>
 
             <div>
               <h4 className="ui-card-title mb-3 text-slate-900 sm:mb-4">Support</h4>
@@ -339,8 +326,7 @@ export const Layout: React.FC<{ children: React.ReactNode }> = ({ children }) =>
             (c) 2026 {APP_NAME} Management System. All rights reserved.
           </div>
         </div>
-        </footer>
-      )}
+      </footer>
     </div>
   );
 };

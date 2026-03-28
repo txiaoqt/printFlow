@@ -690,15 +690,15 @@ export const CreateOrder = () => {
   const sectionCardClass =
     'ui-mobile-surface space-y-5 rounded-[1.5rem] border border-[var(--site-border)] bg-white p-4 shadow-[0_18px_45px_-36px_rgba(53,106,246,0.4)] sm:space-y-6 sm:rounded-3xl sm:p-6';
   const inputClass =
-    'w-full rounded-xl border border-[var(--site-border)] bg-white px-4 py-3 outline-none transition focus:border-[var(--site-primary)] focus:ring-4 focus:ring-blue-100';
+    'ui-site-field w-full rounded-xl border border-[var(--site-border)] bg-white px-4 py-3';
   const selectedOptionClass =
-    'border-[var(--site-primary)] bg-[var(--site-primary)] text-white shadow-lg shadow-blue-100';
+    'ui-accent-copy ui-brand-shadow border-[var(--site-primary)] bg-[var(--site-primary)] text-white';
   const subtleOptionClass =
-    'border-[var(--site-border)] bg-white text-slate-600 hover:border-[var(--site-border-strong)] hover:bg-[var(--site-primary-soft)]';
+    'ui-accent-copy border-[var(--site-border)] bg-white text-slate-600 hover:border-[var(--site-border-strong)] hover:bg-[var(--site-primary-soft)]';
   const softNoteClass =
     'ui-mobile-card rounded-2xl border border-[var(--site-border)] bg-[var(--site-primary-soft)] px-4 py-3 text-sm font-medium text-[var(--site-primary-strong)]';
   const primaryButtonClass =
-    'ui-accent-copy bg-[var(--site-primary)] text-white shadow-lg shadow-blue-100 hover:bg-[var(--site-primary-strong)]';
+    'ui-accent-copy ui-brand-shadow bg-[var(--site-primary)] text-white hover:bg-[var(--site-primary-strong)]';
   const secondaryButtonClass =
     'ui-accent-copy border border-[var(--site-border)] bg-white text-slate-600 hover:border-[var(--site-border-strong)] hover:bg-[var(--site-primary-soft)]';
 
@@ -710,7 +710,7 @@ export const CreateOrder = () => {
             className={cn(
               'flex h-8 w-8 items-center justify-center rounded-full text-sm font-bold transition-all sm:h-10 sm:w-10 sm:text-base',
               step === currentStep
-                ? 'scale-110 bg-[var(--site-primary)] text-white shadow-lg shadow-blue-100'
+                ? 'ui-brand-shadow scale-110 bg-[var(--site-primary)] text-white'
                 : step > currentStep
                   ? 'bg-[var(--site-primary)] text-white'
                   : 'bg-slate-200 text-slate-500',
@@ -740,7 +740,7 @@ export const CreateOrder = () => {
       className="space-y-6 sm:space-y-8"
     >
       <section className={sectionCardClass}>
-        <h3 className="flex items-center gap-2 text-lg font-bold text-slate-900 sm:text-xl">
+        <h3 className="ui-card-title ui-accent-copy flex items-center gap-2 text-slate-900">
           <User className="w-5 h-5 text-[var(--site-primary)]" />
           Customer Information
         </h3>
@@ -787,7 +787,7 @@ export const CreateOrder = () => {
       </section>
 
       <section className={sectionCardClass}>
-        <h3 className="flex items-center gap-2 text-lg font-bold text-slate-900 sm:text-xl">
+        <h3 className="ui-card-title ui-accent-copy flex items-center gap-2 text-slate-900">
           <Upload className="w-5 h-5 text-[var(--site-primary)]" />
           Submission Method
         </h3>
@@ -799,7 +799,7 @@ export const CreateOrder = () => {
               className={cn(
                 'ui-mobile-tile flex min-h-[4.75rem] flex-col items-center justify-center gap-2 rounded-2xl border-2 p-3 text-center transition-all sm:min-h-0 sm:p-4',
                 submission.type === item.type
-                  ? 'border-[var(--site-primary)] bg-[var(--site-primary-soft)] text-[var(--site-primary-strong)] shadow-sm shadow-blue-100'
+                  ? 'ui-brand-soft-shadow border-[var(--site-primary)] bg-[var(--site-primary-soft)] text-[var(--site-primary-strong)]'
                   : 'border-[var(--site-border)] text-slate-500 hover:border-[var(--site-border-strong)] hover:bg-[var(--site-primary-soft)]',
               )}
             >
@@ -897,7 +897,7 @@ export const CreateOrder = () => {
                       return (
                         <div
                           key={`${fileName}-${index}`}
-                          className="ui-mobile-card flex flex-col gap-3 rounded-xl border border-white bg-white px-4 py-3 shadow-sm shadow-blue-50 sm:flex-row sm:items-center sm:justify-between"
+                          className="ui-mobile-card ui-brand-soft-shadow flex flex-col gap-3 rounded-xl border border-white bg-white px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
                         >
                           <div className="flex min-w-0 items-start gap-3">
                             <div className="pt-0.5">
@@ -1104,7 +1104,7 @@ export const CreateOrder = () => {
                   'w-full rounded-xl border px-4 py-3 outline-none',
                   isUploadSubmission
                     ? 'cursor-not-allowed border-[var(--site-border)] bg-[var(--site-primary-soft)]/35 text-slate-700'
-                    : 'border-[var(--site-border)] focus:border-[var(--site-primary)] focus:ring-4 focus:ring-blue-100',
+                    : 'ui-site-field border-[var(--site-border)]',
                 )}
               />
             </div>
@@ -1123,7 +1123,7 @@ export const CreateOrder = () => {
       className="space-y-6 sm:space-y-8"
     >
       <section className="ui-mobile-surface space-y-6 rounded-[1.5rem] border border-[var(--site-border)] bg-white p-4 shadow-[0_18px_45px_-36px_rgba(53,106,246,0.4)] sm:space-y-8 sm:rounded-3xl sm:p-6">
-        <h3 className="flex items-center gap-2 text-lg font-bold text-slate-900 sm:text-xl">
+        <h3 className="ui-card-title ui-accent-copy flex items-center gap-2 text-slate-900">
           <Settings className="w-5 h-5 text-[var(--site-primary)]" />
           Print Configuration
         </h3>
@@ -1224,14 +1224,14 @@ export const CreateOrder = () => {
                     copies: Math.max(1, prev.copies - 1),
                   }))
                 }
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-white shadow-sm shadow-blue-50 text-slate-600 hover:text-[var(--site-primary)]"
+                className="ui-brand-soft-shadow flex h-8 w-8 items-center justify-center rounded-lg bg-white text-slate-600 hover:text-[var(--site-primary)]"
               >
                 <Minus className="w-4 h-4" />
               </button>
               <span className="text-lg font-bold w-8 text-center">{settings.copies}</span>
               <button
                 onClick={() => setSettings((prev) => ({ ...prev, copies: prev.copies + 1 }))}
-                className="flex h-8 w-8 items-center justify-center rounded-lg bg-white shadow-sm shadow-blue-50 text-slate-600 hover:text-[var(--site-primary)]"
+                className="ui-brand-soft-shadow flex h-8 w-8 items-center justify-center rounded-lg bg-white text-slate-600 hover:text-[var(--site-primary)]"
               >
                 <Plus className="w-4 h-4" />
               </button>
@@ -1318,7 +1318,7 @@ export const CreateOrder = () => {
       className="space-y-6 sm:space-y-8"
     >
       <section className="ui-mobile-surface space-y-6 rounded-[1.5rem] border border-[var(--site-border)] bg-white p-4 shadow-[0_18px_45px_-36px_rgba(53,106,246,0.4)] sm:space-y-8 sm:rounded-3xl sm:p-6">
-        <h3 className="flex items-center gap-2 text-lg font-bold text-slate-900 sm:text-xl">
+        <h3 className="ui-card-title ui-accent-copy flex items-center gap-2 text-slate-900">
           <CreditCard className="w-5 h-5 text-[var(--site-primary)]" />
           Payment Method
         </h3>
@@ -1541,18 +1541,18 @@ export const CreateOrder = () => {
             exit={{ opacity: 0, scale: 0.98, y: 10 }}
             className="relative my-auto max-h-[calc(100dvh-1.5rem)] w-full max-w-3xl overflow-y-auto overscroll-contain rounded-[1.75rem] border border-[var(--site-border)] bg-white/98 p-4 shadow-2xl shadow-slate-900/10 max-sm:mt-3 sm:max-h-[min(46rem,calc(100dvh-2rem))] sm:rounded-[2.25rem] sm:p-7"
           >
-            <div className="pointer-events-none absolute -left-10 top-8 hidden h-28 w-28 rounded-full bg-blue-100/70 blur-3xl sm:block" />
-            <div className="pointer-events-none absolute -right-8 top-2 hidden h-28 w-28 rounded-full bg-sky-100/75 blur-3xl sm:block" />
+            <div className="pointer-events-none absolute -left-10 top-8 hidden h-28 w-28 rounded-full bg-[rgba(53,106,246,0.14)] blur-3xl sm:block" />
+            <div className="pointer-events-none absolute -right-8 top-2 hidden h-28 w-28 rounded-full bg-[rgba(110,168,255,0.18)] blur-3xl sm:block" />
 
             <div className="relative grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(0,0.85fr)]">
               <div className="space-y-4">
                 <div className="flex items-start gap-3 sm:gap-4">
-                  <div className="relative flex h-16 w-16 shrink-0 items-center justify-center rounded-[1.25rem] bg-[linear-gradient(135deg,#356af6_0%,#5f92ff_100%)] text-white shadow-lg shadow-blue-100 sm:h-20 sm:w-20 sm:rounded-[1.6rem]">
+                  <div className="ui-brand-shadow relative flex h-16 w-16 shrink-0 items-center justify-center rounded-[1.25rem] bg-[linear-gradient(135deg,#356af6_0%,#5f92ff_100%)] text-white sm:h-20 sm:w-20 sm:rounded-[1.6rem]">
                     <FileText className="h-7 w-7 sm:h-8 sm:w-8" />
                     <motion.span
                       animate={{ y: [-2, -7, -2] }}
                       transition={{ duration: 1.9, ease: 'easeInOut', repeat: Infinity }}
-                      className="absolute -right-1.5 -top-1.5 flex h-7 w-7 items-center justify-center rounded-full border border-white/80 bg-white text-[var(--site-primary)] shadow-md shadow-blue-100 sm:-right-2 sm:-top-2 sm:h-8 sm:w-8"
+                      className="ui-brand-soft-shadow absolute -right-1.5 -top-1.5 flex h-7 w-7 items-center justify-center rounded-full border border-white/80 bg-white text-[var(--site-primary)] sm:-right-2 sm:-top-2 sm:h-8 sm:w-8"
                     >
                       <Upload className="h-4 w-4" />
                     </motion.span>
@@ -1574,25 +1574,25 @@ export const CreateOrder = () => {
                 <div className="rounded-[1.4rem] border border-[var(--site-border)] bg-[linear-gradient(135deg,#f9fbff_0%,#eef5ff_100%)] p-3.5 sm:rounded-[2rem] sm:p-5">
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <p className="text-sm font-bold text-slate-900">Scan progress</p>
-                    <span className="inline-flex w-fit items-center rounded-full border border-[var(--site-border)] bg-white/90 px-3 py-1 text-xs font-bold text-[var(--site-primary)] shadow-sm shadow-blue-100">
+                    <span className="ui-brand-soft-shadow inline-flex w-fit items-center rounded-full border border-[var(--site-border)] bg-white/90 px-3 py-1 text-xs font-bold text-[var(--site-primary)]">
                       {submission.fileNames.length} file{submission.fileNames.length > 1 ? 's' : ''}{' '}
                       in queue
                     </span>
                   </div>
 
                   <div className="relative mt-4 h-[4.5rem] sm:mt-6 sm:h-20">
-                    <div className="absolute left-0 right-0 top-8 h-3 rounded-full bg-white/95 ring-1 ring-[var(--site-border)] shadow-inner shadow-blue-100 sm:top-9" />
+                    <div className="absolute left-0 right-0 top-8 h-3 rounded-full bg-white/95 ring-1 ring-[var(--site-border)] shadow-inner sm:top-9" />
                     <motion.div
                       animate={{ width: ['18%', '48%', '36%', '82%'] }}
                       transition={{ duration: 3.4, ease: 'easeInOut', repeat: Infinity }}
-                      className="absolute left-0 top-8 h-3 rounded-full bg-[linear-gradient(90deg,#356af6_0%,#5f92ff_52%,#9ec2ff_100%)] shadow-md shadow-blue-100 sm:top-9"
+                      className="ui-brand-soft-shadow absolute left-0 top-8 h-3 rounded-full bg-[linear-gradient(90deg,#356af6_0%,#5f92ff_52%,#9ec2ff_100%)] sm:top-9"
                     />
                     <motion.div
                       animate={{ left: ['4%', '44%', '28%', '78%'] }}
                       transition={{ duration: 3.4, ease: 'easeInOut', repeat: Infinity }}
                       className="absolute top-1.5 z-10 sm:top-2"
                     >
-                      <div className="relative flex h-10 w-10 items-center justify-center rounded-[1rem] border border-[var(--site-border)] bg-white shadow-lg shadow-blue-100 sm:h-12 sm:w-12 sm:rounded-[1.2rem]">
+                      <div className="ui-brand-shadow relative flex h-10 w-10 items-center justify-center rounded-[1rem] border border-[var(--site-border)] bg-white sm:h-12 sm:w-12 sm:rounded-[1.2rem]">
                         <div className="absolute right-0 top-0 h-4 w-4 rounded-bl-xl rounded-tr-[1.2rem] bg-[var(--site-primary-soft)]" />
                         <FileText className="h-5 w-5 text-[var(--site-primary)]" />
                       </div>
@@ -1610,7 +1610,7 @@ export const CreateOrder = () => {
                           ease: 'easeInOut',
                           repeat: Infinity,
                         }}
-                        className="rounded-[1.15rem] border border-white/85 bg-white/90 px-2.5 py-2.5 text-center shadow-sm shadow-blue-100 sm:rounded-2xl sm:px-3 sm:py-3"
+                        className="ui-brand-soft-shadow rounded-[1.15rem] border border-white/85 bg-white/90 px-2.5 py-2.5 text-center sm:rounded-2xl sm:px-3 sm:py-3"
                       >
                         <div className="mx-auto flex h-7 w-7 items-center justify-center rounded-full bg-[var(--site-primary-soft)] text-[11px] font-black text-[var(--site-primary)]">
                           {index + 1}
@@ -1624,7 +1624,7 @@ export const CreateOrder = () => {
                 </div>
               </div>
 
-              <div className="rounded-[1.4rem] border border-[var(--site-border)] bg-[linear-gradient(135deg,#f9fbff_0%,#eef5ff_100%)] p-4 text-slate-900 shadow-xl shadow-blue-50 sm:rounded-[2rem] sm:p-5">
+              <div className="ui-brand-soft-shadow rounded-[1.4rem] border border-[var(--site-border)] bg-[linear-gradient(135deg,#f9fbff_0%,#eef5ff_100%)] p-4 text-slate-900 sm:rounded-[2rem] sm:p-5">
                 <p className="text-xs font-black uppercase tracking-[0.28em] text-[var(--site-primary)]">
                   Preparing
                 </p>
@@ -1760,7 +1760,7 @@ export const CreateOrder = () => {
                               : prev,
                           )
                         }
-                        className="ui-metric mt-3 w-full max-w-[13rem] rounded-2xl border border-[var(--site-border-strong)] bg-white px-4 py-3 text-3xl leading-none text-slate-950 outline-none focus:border-[var(--site-primary)] focus:ring-4 focus:ring-blue-100 sm:text-4xl"
+                        className="ui-site-field ui-metric mt-3 w-full max-w-[13rem] rounded-2xl border border-[var(--site-border-strong)] bg-white px-4 py-3 text-3xl leading-none text-slate-950 sm:text-4xl"
                       />
                     )}
                     <p className="mt-1 text-xs text-slate-500">
@@ -1811,7 +1811,7 @@ export const CreateOrder = () => {
                         className={cn(
                           'rounded-2xl border px-4 py-3 text-left text-sm font-bold transition-all',
                           scanReview.colorModeCode === mode.code
-                            ? 'border-[var(--site-primary)] bg-[var(--site-primary)] text-white shadow-lg shadow-blue-100'
+                            ? 'ui-brand-shadow border-[var(--site-primary)] bg-[var(--site-primary)] text-white'
                             : 'border-[var(--site-border)] bg-white text-slate-600 hover:border-[var(--site-border-strong)] hover:bg-[var(--site-primary-soft)]',
                         )}
                       >
@@ -1822,7 +1822,7 @@ export const CreateOrder = () => {
                 </div>
               </div>
 
-              <div className="ui-mobile-card rounded-[1.3rem] border border-[var(--site-border)] bg-[linear-gradient(135deg,#f9fbff_0%,#eef5ff_100%)] p-4 text-slate-900 shadow-xl shadow-blue-50 sm:rounded-[1.5rem] sm:p-5">
+              <div className="ui-mobile-card ui-brand-soft-shadow rounded-[1.3rem] border border-[var(--site-border)] bg-[linear-gradient(135deg,#f9fbff_0%,#eef5ff_100%)] p-4 text-slate-900 sm:rounded-[1.5rem] sm:p-5">
                 <p className="text-xs font-black uppercase tracking-[0.28em] text-[var(--site-primary)]">
                   Scan Preview
                 </p>
@@ -1911,7 +1911,7 @@ export const CreateOrder = () => {
 
             <div className="flex-1 overflow-y-auto px-4 pb-5 pt-4 sm:px-7 sm:pb-7 sm:pt-5">
               <div className="grid gap-3 sm:gap-4 lg:grid-cols-[minmax(0,1.1fr)_minmax(0,0.9fr)]">
-                <div className="ui-mobile-card order-1 rounded-[1.3rem] border border-[var(--site-border)] bg-[linear-gradient(135deg,#f9fbff_0%,#eef5ff_100%)] p-4 text-slate-900 shadow-xl shadow-blue-50 sm:order-2 sm:rounded-[1.6rem] sm:p-5">
+                <div className="ui-mobile-card ui-brand-soft-shadow order-1 rounded-[1.3rem] border border-[var(--site-border)] bg-[linear-gradient(135deg,#f9fbff_0%,#eef5ff_100%)] p-4 text-slate-900 sm:order-2 sm:rounded-[1.6rem] sm:p-5">
                   <p className="text-xs font-black uppercase tracking-[0.28em] text-[var(--site-primary)]">
                     Billing Summary
                   </p>
@@ -2058,7 +2058,7 @@ export const CreateOrder = () => {
   );
 
   return (
-    <div className="ui-interaction-page mx-auto max-w-4xl px-1 sm:px-0">
+    <div className="print-request-page ui-interaction-page mx-auto max-w-4xl px-1 sm:px-0">
       {renderStepIndicator()}
 
       <div
@@ -2108,7 +2108,7 @@ export const CreateOrder = () => {
                 (step === 3 && (!selectedPaymentMethod || missingPaymentProof)) ||
                 isSubmitting
               }
-              className="flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--site-primary)] px-8 py-3 font-bold text-white shadow-lg shadow-blue-100 transition-colors hover:bg-[var(--site-primary-strong)] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
+              className="ui-brand-shadow flex w-full items-center justify-center gap-2 rounded-xl bg-[var(--site-primary)] px-8 py-3 font-bold text-white transition-colors hover:bg-[var(--site-primary-strong)] disabled:cursor-not-allowed disabled:opacity-50 sm:w-auto"
             >
               {step === 3
                 ? isSubmitting

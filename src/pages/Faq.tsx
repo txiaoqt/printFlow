@@ -415,7 +415,7 @@ export const Faq = () => {
           </div>
 
           <div className="grid grid-cols-2 gap-2.5 sm:gap-3">
-            <div className="ui-mobile-card rounded-[1.25rem] border border-[var(--site-border)] bg-white p-3 shadow-sm shadow-blue-50 sm:rounded-[1.5rem] sm:p-4">
+            <div className="ui-mobile-card ui-brand-soft-shadow rounded-[1.25rem] border border-[var(--site-border)] bg-white p-3 sm:rounded-[1.5rem] sm:p-4">
               <p className="ui-accent-kicker text-[11px] uppercase text-[var(--site-primary)] sm:text-xs">
                 Black and White
               </p>
@@ -424,7 +424,7 @@ export const Faq = () => {
               </p>
               <p className="ui-secondary-copy mt-1 text-slate-500">per page</p>
             </div>
-            <div className="ui-mobile-card rounded-[1.25rem] border border-[var(--site-border)] bg-white p-3 shadow-sm shadow-blue-50 sm:rounded-[1.5rem] sm:p-4">
+            <div className="ui-mobile-card ui-brand-soft-shadow rounded-[1.25rem] border border-[var(--site-border)] bg-white p-3 sm:rounded-[1.5rem] sm:p-4">
               <p className="ui-accent-kicker text-[11px] uppercase text-[var(--site-primary)] sm:text-xs">
                 Colored
               </p>
@@ -441,7 +441,7 @@ export const Faq = () => {
         {faqGroups.map((group) => (
           <div key={group.id} className="space-y-3 sm:space-y-5">
             {group.id === 'service' && (
-              <div className="ui-mobile-card-lg overflow-hidden rounded-[1.35rem] border border-slate-200 bg-white shadow-lg shadow-slate-100 sm:rounded-[1.6rem]">
+              <div className="ui-mobile-card-lg ui-surface-shadow overflow-hidden rounded-[1.35rem] border border-[var(--site-border)] bg-white sm:rounded-[1.6rem]">
                 <button
                   type="button"
                   onClick={() =>
@@ -452,7 +452,7 @@ export const Faq = () => {
                   className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left sm:gap-4 sm:px-6 sm:py-5"
                 >
                   <div className="flex items-start gap-3">
-                    <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 sm:h-10 sm:w-10 sm:rounded-2xl">
+                    <div className="ui-brand-chip mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl sm:h-10 sm:w-10 sm:rounded-2xl">
                       <LayoutDashboard className="h-4 w-4 sm:h-5 sm:w-5" />
                     </div>
                     <div>
@@ -487,7 +487,7 @@ export const Faq = () => {
                               className="ui-mobile-card rounded-[1.25rem] border border-[var(--site-border)] bg-[var(--site-surface)] p-4 shadow-sm shadow-slate-100 sm:rounded-[1.45rem] sm:p-5"
                             >
                               <div className="flex items-start gap-3">
-                                <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-[var(--site-primary)] text-white shadow-md shadow-blue-100">
+                                <div className="ui-brand-chip-solid flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl">
                                   <step.icon className="h-5 w-5" />
                                 </div>
                                 <div className="min-w-0 flex-1">
@@ -524,7 +524,7 @@ export const Faq = () => {
               </div>
             )}
 
-            <div className="ui-mobile-card-lg rounded-[1.45rem] border border-slate-200 bg-white p-4 shadow-lg shadow-slate-100 sm:rounded-[1.8rem] sm:p-6">
+            <div className="ui-mobile-card-lg ui-surface-shadow rounded-[1.45rem] border border-[var(--site-border)] bg-white p-4 sm:rounded-[1.8rem] sm:p-6">
               <p className="ui-accent-kicker text-xs uppercase text-[var(--site-primary)]">
                 {group.label}
               </p>
@@ -543,7 +543,7 @@ export const Faq = () => {
                 return (
                   <div
                     key={item.id}
-                    className="ui-mobile-card overflow-hidden rounded-[1.35rem] border border-slate-200 bg-white shadow-lg shadow-slate-100 sm:rounded-[1.6rem]"
+                    className="ui-mobile-card ui-surface-shadow overflow-hidden rounded-[1.35rem] border border-[var(--site-border)] bg-white sm:rounded-[1.6rem]"
                   >
                     <button
                       type="button"
@@ -551,7 +551,7 @@ export const Faq = () => {
                       className="flex w-full items-center justify-between gap-3 px-4 py-3.5 text-left sm:gap-4 sm:px-6 sm:py-5"
                     >
                       <div className="flex items-start gap-3">
-                        <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-indigo-50 text-indigo-600 sm:h-10 sm:w-10 sm:rounded-2xl">
+                        <div className="ui-brand-chip mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl sm:h-10 sm:w-10 sm:rounded-2xl">
                           <group.icon className="h-4 w-4 sm:h-5 sm:w-5" />
                         </div>
                         <div>
