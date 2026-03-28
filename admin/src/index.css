@@ -1,4 +1,5 @@
-@import "../../src/index.css";
+@import url("https://fonts.googleapis.com/css2?family=Roboto+Sans:opsz,wght@8..144,100..900&family=Sora:wght@500;600;700&display=swap");
+@import "tailwindcss";
 
 :root {
   --site-bg: #f5f8ff;
@@ -22,6 +23,18 @@
   --site-danger-soft: #fdecec;
   --site-accent-soft: #f4ecff;
   --site-accent: #7c3aed;
+  --site-accent-font: "Sora", "Roboto Sans", ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --site-weight-bold: 650;
+  --site-weight-extrabold: 730;
+  --site-weight-black: 780;
+  --site-fs-default: 1rem;
+  --site-fs-secondary: 0.875rem;
+  --site-fs-label: 1rem;
+  --site-fs-card-title: 1.125rem;
+  --site-fs-section-title: 1.75rem;
+  --site-fs-page-title: 2.125rem;
+  --site-fs-text-body: 1.0625rem;
+  --site-fs-text-secondary: 0.9375rem;
   --admin-shell-bg: var(--site-bg);
   --admin-panel: var(--site-surface);
   --admin-panel-muted: #f8fbff;
@@ -37,16 +50,167 @@
   --admin-panel-softer: #eef4ff;
 }
 
-html,
-body {
+html {
   background: var(--admin-shell-bg);
+  font-family: var(--admin-body-font);
 }
 
 body {
+  min-height: 100vh;
+  background: var(--admin-shell-bg);
   background:
     radial-gradient(circle at top, rgba(53, 106, 246, 0.08), transparent 28%),
     linear-gradient(180deg, #fcfdff 0%, #f5f8ff 58%, #f8faff 100%);
   color: var(--admin-text);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+  font-size: var(--site-fs-default);
+  line-height: 1.6;
+}
+
+body,
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+}
+
+button {
+  font-family: var(--admin-display-font);
+  font-weight: 600;
+  letter-spacing: -0.015em;
+}
+
+input,
+select,
+textarea {
+  font-size: 16px !important;
+  line-height: 1.5;
+}
+
+.font-bold {
+  font-weight: var(--site-weight-bold);
+}
+
+.font-extrabold {
+  font-weight: var(--site-weight-extrabold);
+}
+
+.font-black {
+  font-weight: var(--site-weight-black);
+}
+
+.ui-display {
+  font-family: var(--admin-display-font);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.ui-metric {
+  font-family: var(--admin-display-font);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+
+.ui-page-title {
+  font-size: var(--site-fs-page-title);
+  line-height: 1.06;
+}
+
+.ui-section-title {
+  font-size: var(--site-fs-section-title);
+  line-height: 1.12;
+}
+
+.ui-card-title {
+  font-size: var(--site-fs-card-title);
+  line-height: 1.28;
+}
+
+.ui-body-copy {
+  font-size: var(--site-fs-text-body);
+  line-height: 1.65;
+}
+
+.ui-secondary-copy {
+  font-size: var(--site-fs-text-secondary);
+  line-height: 1.6;
+}
+
+.ui-label-copy {
+  font-size: var(--site-fs-label);
+  line-height: 1.45;
+}
+
+.ui-caption-copy {
+  font-size: var(--site-fs-secondary);
+  line-height: 1.5;
+}
+
+.ui-brand-shadow {
+  box-shadow: var(--site-shadow-brand);
+}
+
+.ui-brand-soft-shadow {
+  box-shadow: var(--site-shadow-brand-soft);
+}
+
+.ui-surface-shadow {
+  box-shadow: var(--site-shadow-surface);
+}
+
+.ui-site-field {
+  transition:
+    border-color 0.2s ease,
+    box-shadow 0.2s ease,
+    background-color 0.2s ease;
+}
+
+.ui-site-field:focus {
+  outline: none;
+  border-color: var(--site-primary);
+  box-shadow: 0 0 0 4px var(--site-focus-ring);
+}
+
+.ui-interaction-page .text-xs {
+  font-size: var(--site-fs-secondary);
+  line-height: 1.5;
+}
+
+.ui-interaction-page .text-sm {
+  font-size: var(--site-fs-default);
+  line-height: 1.55;
+}
+
+.ui-interaction-page .text-base {
+  font-size: var(--site-fs-label);
+  line-height: 1.55;
+}
+
+.ui-interaction-page .text-lg {
+  font-size: 1.25rem;
+  line-height: 1.35;
+}
+
+.ui-interaction-page .text-xl {
+  font-size: 1.5rem;
+  line-height: 1.25;
+}
+
+.ui-interaction-page .text-2xl {
+  font-size: 1.875rem;
+  line-height: 1.14;
+}
+
+.ui-interaction-page .text-3xl {
+  font-size: 2.25rem;
+  line-height: 1.08;
+}
+
+.ui-interaction-page label {
+  font-size: var(--site-fs-label);
+  line-height: 1.45;
 }
 
 .admin-portal {
@@ -350,6 +514,36 @@ body {
   background-color: #ad3434 !important;
 }
 
+@media (max-width: 639px) {
+  .ui-mobile-surface {
+    border-radius: 1.5rem !important;
+    padding: 1rem !important;
+  }
+
+  .ui-mobile-card {
+    border-radius: 1.1rem !important;
+    padding: 0.875rem !important;
+  }
+
+  .ui-mobile-card-lg {
+    border-radius: 1.25rem !important;
+    padding: 1rem !important;
+  }
+
+  .ui-mobile-tile {
+    border-radius: 1rem !important;
+    padding: 0.75rem !important;
+  }
+
+  .ui-mobile-section-gap {
+    gap: 0.75rem !important;
+  }
+
+  .ui-mobile-stack-gap > * + * {
+    margin-top: 0.75rem !important;
+  }
+}
+
 @media (max-width: 1023px) {
   .admin-dashboard .ui-section-title {
     font-size: 1.75rem;
@@ -379,5 +573,34 @@ body {
   .admin-dashboard .ui-accent-kicker {
     font-size: 0.7rem;
     letter-spacing: 0.14em;
+  }
+}
+
+@media (min-width: 640px) {
+  :root {
+    --site-fs-default: 1.0625rem;
+    --site-fs-secondary: 0.9375rem;
+    --site-fs-label: 1.0625rem;
+    --site-fs-card-title: 1.25rem;
+    --site-fs-section-title: 2.25rem;
+    --site-fs-page-title: 2.875rem;
+    --site-fs-text-body: 1.125rem;
+    --site-fs-text-secondary: 1rem;
+  }
+
+  .ui-interaction-page .text-lg {
+    font-size: 1.375rem;
+  }
+
+  .ui-interaction-page .text-xl {
+    font-size: 1.625rem;
+  }
+
+  .ui-interaction-page .text-2xl {
+    font-size: 2.125rem;
+  }
+
+  .ui-interaction-page .text-3xl {
+    font-size: 2.5rem;
   }
 }
