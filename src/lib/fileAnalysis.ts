@@ -23,6 +23,51 @@ export interface SubmissionScanResult {
   warnings: string[];
 }
 
+export async function estimateStoredSubmissionScanSeconds(
+  storedFiles: SubmissionFileEntry[],
+): Promise<number | null> {
+  if (storedFiles.length === 0 || import.meta.env.DEV) {
+    return null;
+  }
+
+  try {
+    const response = await fetch('/api/scan_eta', {
+      body: JSON.stringify({
+        storedFiles: storedFiles.map((file) => ({
+          bucket: file.bucket,
+          lastModified: file.lastModified,
+          name: file.name,
+          path: file.path,
+          size: file.size,
+        })),
+      }),
+      headers: {
+        'Content-Type': 'application/json',
+      },
+      method: 'POST',
+    });
+
+    if (!response.ok) {
+      return null;
+    }
+
+    const contentType = response.headers.get('content-type') ?? '';
+    if (!contentType.includes('application/json')) {
+      return null;
+    }
+
+    const payload = await response.json();
+    const seconds =
+      payload && typeof payload === 'object' ? (payload as { estimatedSeconds?: unknown }).estimatedSeconds : null;
+
+    return typeof seconds === 'number' && Number.isFinite(seconds) && seconds > 0
+      ? Math.round(seconds)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
 const COMMON_IMAGE_EXTENSIONS = new Set([
   'avif',
   'bmp',

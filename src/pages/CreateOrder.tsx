@@ -5,6 +5,7 @@ import {
   ChevronLeft,
   ChevronRight,
   CreditCard,
+  Clock3,
   FileText,
   Image as ImageIcon,
   Info,
@@ -26,6 +27,8 @@ import {
 } from '../constants';
 import {
   type DetectedColorModeCode,
+  type FileScanResult,
+  estimateStoredSubmissionScanSeconds,
   scanStoredSubmissionFiles,
   scanSubmissionFiles,
   type SubmissionScanResult,
@@ -84,6 +87,22 @@ function getDetectedColorLabel(colorModeCode: DetectedColorModeCode) {
   return 'Needs review';
 }
 
+function formatCountdown(seconds: number) {
+  const safeSeconds = Math.max(0, seconds);
+  const minutes = Math.floor(safeSeconds / 60);
+  const remaining = safeSeconds % 60;
+  return `${String(minutes).padStart(2, '0')}:${String(remaining).padStart(2, '0')}`;
+}
+
+function getInitialEstimatedSeconds(fileCount: number, pageCount?: number) {
+  if (typeof pageCount !== 'number' || pageCount <= 0) {
+    return 18;
+  }
+
+  const estimate = 10 + fileCount * 5 + pageCount * 4;
+  return Math.max(10, Math.min(60, estimate));
+}
+
 type ScanReviewState = {
   colorDetected: boolean;
   colorModeCode: string;
@@ -92,6 +111,18 @@ type ScanReviewState = {
   manualPageFiles: string[];
   pageCount: number;
   pageDetected: boolean;
+};
+
+type UploadScanStatus = 'pending' | 'scanning' | 'scanned' | 'confirmed' | 'error';
+
+type UploadFileScanState = {
+  colorModeCode: DetectedColorModeCode;
+  colorStatus: 'ready' | 'needs_review' | 'unavailable';
+  fileName: string;
+  pageCount?: number;
+  pageCountStatus: 'ready' | 'needs_review' | 'unavailable';
+  status: UploadScanStatus;
+  warnings: string[];
 };
 
 function resolveReviewColorModeCode(
@@ -159,6 +190,50 @@ function primaryWarningFromResult(result: SubmissionScanResult | null) {
   }
 
   return result.warnings[0] ?? '';
+}
+
+function buildSubmissionScanResultFromFileStates(fileStates: UploadFileScanState[]): SubmissionScanResult | null {
+  if (fileStates.length === 0) {
+    return null;
+  }
+
+  const fileResults: FileScanResult[] = fileStates.map((file) => ({
+    colorModeCode: file.colorModeCode,
+    colorStatus: file.colorStatus,
+    fileName: file.fileName,
+    pageCount: file.pageCount,
+    pageCountStatus: file.pageCountStatus,
+    warnings: file.warnings,
+  }));
+
+  const manualPageFiles = fileResults
+    .filter((result) => result.pageCountStatus !== 'ready' || typeof result.pageCount !== 'number')
+    .map((result) => result.fileName);
+  const manualColorFiles = fileResults
+    .filter((result) => result.colorStatus !== 'ready')
+    .map((result) => result.fileName);
+  const hasConfirmedColor = fileResults.some(
+    (result) => result.colorStatus === 'ready' && result.colorModeCode === 'colored',
+  );
+  const hasKnownColorForAllFiles =
+    fileResults.length > 0 &&
+    fileResults.every((result) => result.colorStatus === 'ready' && result.colorModeCode !== 'unknown');
+  const pageCount =
+    manualPageFiles.length === 0
+      ? fileResults.reduce((total, result) => total + (result.pageCount ?? 0), 0)
+      : undefined;
+  const warnings = Array.from(new Set(fileResults.flatMap((result) => result.warnings ?? [])));
+
+  return {
+    colorModeCode: hasConfirmedColor ? 'colored' : hasKnownColorForAllFiles ? 'bw' : 'unknown',
+    colorStatus: fileResults.length === 0 ? 'unavailable' : manualColorFiles.length > 0 ? 'needs_review' : 'ready',
+    fileResults,
+    manualColorFiles,
+    manualPageFiles,
+    pageCount,
+    pageCountStatus: fileResults.length === 0 ? 'unavailable' : manualPageFiles.length > 0 ? 'needs_review' : 'ready',
+    warnings,
+  };
 }
 
 function readNumericMetadata(metadata: Record<string, unknown> | undefined, key: string) {
@@ -266,11 +341,17 @@ export const CreateOrder = () => {
   const [scanError, setScanError] = useState('');
   const [scanResult, setScanResult] = useState<SubmissionScanResult | null>(null);
   const [scanReview, setScanReview] = useState<ScanReviewState | null>(null);
+  const [fileScanStates, setFileScanStates] = useState<UploadFileScanState[]>([]);
+  const [latestScannedPages, setLatestScannedPages] = useState(0);
   const [billingReviewOpen, setBillingReviewOpen] = useState(false);
   const [storageUploadError, setStorageUploadError] = useState('');
   const [scanRequired, setScanRequired] = useState(false);
   const uploadScanSequenceRef = useRef(0);
   const uploadScanPromiseRef = useRef<Promise<void> | null>(null);
+  const scanCountdownIntervalRef = useRef<ReturnType<typeof setInterval> | null>(null);
+  const scanCountdownInitTimeoutRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const [remainingSeconds, setRemainingSeconds] = useState<number | null>(null);
+  const [isCountdownInitializing, setIsCountdownInitializing] = useState(false);
 
   useEffect(() => {
     if (!settings.paperSizeCode && isCatalogReady) {
@@ -359,6 +440,139 @@ export const CreateOrder = () => {
   const scanReviewColorOption = scanReview
     ? catalog.colorModes.find((mode) => mode.code === scanReview.colorModeCode) ?? null
     : null;
+  const filesToScanIndexes = fileScanStates
+    .map((fileState, index) =>
+      fileState.status === 'pending' || fileState.status === 'scanning' ? index : -1,
+    )
+    .filter((index) => index >= 0);
+  const filesToScan = filesToScanIndexes.map((index) => submission.fileNames[index]).filter(Boolean);
+  const scanKnownPageCount =
+    typeof detectedPageCount === 'number' && detectedPageCount > 0
+      ? detectedPageCount
+      : scanResult?.fileResults?.reduce(
+          (total, result) => total + (typeof result.pageCount === 'number' ? result.pageCount : 0),
+          0,
+        ) || undefined;
+  const scanCountdownText = isScanningFiles
+    ? isCountdownInitializing || remainingSeconds === null
+      ? 'Estimating scan time...'
+      : remainingSeconds <= 0
+        ? 'Finishing up...'
+        : remainingSeconds <= 5
+          ? `Almost done: ${formatCountdown(remainingSeconds)}`
+          : `Time remaining: ${formatCountdown(remainingSeconds)}`
+    : scanReview
+      ? 'Ready for review'
+      : '';
+  const scanEtaText = isScanningFiles
+    ? remainingSeconds === null
+      ? 'ETA: --:--'
+      : remainingSeconds <= 0
+        ? 'ETA: Finishing up...'
+        : `ETA: ${formatCountdown(remainingSeconds)}`
+    : scanReview
+      ? 'Ready for review'
+      : '';
+
+  useEffect(() => {
+    if (scanCountdownInitTimeoutRef.current) {
+      clearTimeout(scanCountdownInitTimeoutRef.current);
+      scanCountdownInitTimeoutRef.current = null;
+    }
+
+    if (isScanningFiles && isCountdownInitializing) {
+      scanCountdownInitTimeoutRef.current = setTimeout(() => {
+        setIsCountdownInitializing(false);
+      }, 1100);
+    }
+
+    return () => {
+      if (scanCountdownInitTimeoutRef.current) {
+        clearTimeout(scanCountdownInitTimeoutRef.current);
+        scanCountdownInitTimeoutRef.current = null;
+      }
+    };
+  }, [isCountdownInitializing, isScanningFiles]);
+
+  useEffect(() => {
+    if (!isScanningFiles) {
+      if (scanCountdownIntervalRef.current) {
+        clearInterval(scanCountdownIntervalRef.current);
+        scanCountdownIntervalRef.current = null;
+      }
+      return;
+    }
+
+    if (remainingSeconds === null || remainingSeconds <= 0) {
+      return;
+    }
+
+    if (scanCountdownIntervalRef.current) {
+      clearInterval(scanCountdownIntervalRef.current);
+    }
+
+    scanCountdownIntervalRef.current = setInterval(() => {
+      setRemainingSeconds((prev) => {
+        if (typeof prev !== 'number' || prev <= 0) {
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => {
+      if (scanCountdownIntervalRef.current) {
+        clearInterval(scanCountdownIntervalRef.current);
+        scanCountdownIntervalRef.current = null;
+      }
+    };
+  }, [isScanningFiles, remainingSeconds]);
+
+  useEffect(() => {
+    return () => {
+      if (scanCountdownIntervalRef.current) {
+        clearInterval(scanCountdownIntervalRef.current);
+        scanCountdownIntervalRef.current = null;
+      }
+      if (scanCountdownInitTimeoutRef.current) {
+        clearTimeout(scanCountdownInitTimeoutRef.current);
+        scanCountdownInitTimeoutRef.current = null;
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!isUploadSubmission) {
+      return;
+    }
+
+    const combinedResult = buildSubmissionScanResultFromFileStates(fileScanStates);
+    setScanResult(combinedResult);
+
+    const scannedTotalPages = fileScanStates.reduce((total, state) => {
+      if (
+        (state.status === 'scanned' || state.status === 'confirmed') &&
+        state.pageCountStatus === 'ready' &&
+        typeof state.pageCount === 'number'
+      ) {
+        return total + state.pageCount;
+      }
+      return total;
+    }, 0);
+
+    if (scannedTotalPages > 0) {
+      setSubmission((prev) => ({
+        ...prev,
+        pageCount: scannedTotalPages,
+      }));
+    } else if (submission.fileNames.length === 0) {
+      setSubmission((prev) => ({
+        ...prev,
+        pageCount: 1,
+      }));
+      setLatestScannedPages(0);
+    }
+  }, [fileScanStates, isUploadSubmission, submission.fileNames.length]);
 
   const resetUploadScanState = () => {
     uploadScanSequenceRef.current += 1;
@@ -367,10 +581,29 @@ export const CreateOrder = () => {
     setScanError('');
     setScanResult(null);
     setScanReview(null);
+    setIsCountdownInitializing(false);
+    setRemainingSeconds(null);
   };
 
   const runUploadScan = useCallback(async () => {
     if (!isUploadSubmission || submission.files.length === 0) {
+      setStep(2);
+      return;
+    }
+    if (filesToScanIndexes.length === 0) {
+      const mergedResult = buildSubmissionScanResultFromFileStates(fileScanStates);
+      setScanResult(mergedResult);
+      if (mergedResult) {
+        setScanReview(
+          buildScanReviewState({
+            colorModes: catalog.colorModes,
+            currentColorModeCode: settings.colorModeCode,
+            fallbackPageCount: Math.max(1, submission.fileNames.length),
+            fileNames: submission.fileNames,
+            result: mergedResult,
+          }),
+        );
+      }
       setStep(2);
       return;
     }
@@ -382,15 +615,52 @@ export const CreateOrder = () => {
 
     const scanSequence = uploadScanSequenceRef.current + 1;
     uploadScanSequenceRef.current = scanSequence;
+    setIsCountdownInitializing(true);
+    setRemainingSeconds(null);
     setIsScanningFiles(true);
     setScanError('');
+    const knownPageCountFromSubmission =
+      submission.pageCount > submission.fileNames.length ? submission.pageCount : undefined;
+
+    const fallbackEstimate = getInitialEstimatedSeconds(Math.max(1, filesToScanIndexes.length));
+
+    const storedFilesToScan = filesToScanIndexes
+      .map((index) => submission.storedFiles[index])
+      .filter(Boolean);
+    void estimateStoredSubmissionScanSeconds(storedFilesToScan)
+      .then((serverEstimate) => {
+        if (uploadScanSequenceRef.current !== scanSequence) {
+          return;
+        }
+
+        setRemainingSeconds(serverEstimate ?? fallbackEstimate);
+      })
+      .catch(() => {
+        if (uploadScanSequenceRef.current !== scanSequence) {
+          return;
+        }
+        setRemainingSeconds(fallbackEstimate);
+      });
 
     const scanPromise = (async () => {
       try {
-        const storedResult = await scanStoredSubmissionFiles(submission.storedFiles);
+        const filesSubset = filesToScanIndexes.map((index) => submission.files[index]).filter(Boolean);
+        const fileNamesSubset = filesToScanIndexes
+          .map((index) => submission.fileNames[index])
+          .filter(Boolean);
+        const storedSubset = filesToScanIndexes
+          .map((index) => submission.storedFiles[index])
+          .filter(Boolean);
+
+        setFileScanStates((prev) =>
+          prev.map((state, index) =>
+            filesToScanIndexes.includes(index) ? { ...state, status: 'scanning' } : state,
+          ),
+        );
+
+        const storedResult = await scanStoredSubmissionFiles(storedSubset);
         const result =
-          storedResult ??
-          (import.meta.env.DEV ? await scanSubmissionFiles(submission.files) : null);
+          storedResult ?? (import.meta.env.DEV ? await scanSubmissionFiles(filesSubset) : null);
 
         if (uploadScanSequenceRef.current !== scanSequence) {
           return;
@@ -404,7 +674,7 @@ export const CreateOrder = () => {
 
         const hasWordScanWithoutPageEstimate =
           !import.meta.env.DEV &&
-          submission.fileNames.some((fileName, index) => {
+          fileNamesSubset.some((fileName, index) => {
             if (!isWordDocumentName(fileName)) {
               return false;
             }
@@ -419,38 +689,73 @@ export const CreateOrder = () => {
               'This deployment could not estimate the DOC or DOCX page count. Enter it manually, or upload a PDF for exact automatic scanning.',
           );
         }
+        const newScanPages = result.fileResults.reduce((total, fileResult) => {
+          if (fileResult.pageCountStatus === 'ready' && typeof fileResult.pageCount === 'number') {
+            return total + fileResult.pageCount;
+          }
+          return total;
+        }, 0);
+        setLatestScannedPages(newScanPages > 0 ? newScanPages : result.pageCount ?? 0);
 
-        setScanResult(result);
         setScanRequired(false);
-        if (typeof result.pageCount === 'number' && result.pageCount > 0) {
-          setSubmission((prev) => ({
-            ...prev,
-            pageCount: result.pageCount ?? prev.pageCount,
-          }));
-        }
-
-        setScanReview(
-          buildScanReviewState({
-            colorModes: catalog.colorModes,
-            currentColorModeCode: settings.colorModeCode,
-            fallbackPageCount: Math.max(1, submission.fileNames.length),
-            fileNames: submission.fileNames,
-            result,
-          }),
-        );
+        setFileScanStates((prev) => {
+          const next = [...prev];
+          filesToScanIndexes.forEach((sourceIndex, scanIndex) => {
+            const scannedResult = result.fileResults[scanIndex];
+            if (!scannedResult) {
+              next[sourceIndex] = {
+                ...next[sourceIndex],
+                status: 'error',
+              };
+              return;
+            }
+            next[sourceIndex] = {
+              colorModeCode: scannedResult.colorModeCode,
+              colorStatus: scannedResult.colorStatus,
+              fileName: scannedResult.fileName,
+              pageCount: scannedResult.pageCount,
+              pageCountStatus: scannedResult.pageCountStatus,
+              status: 'scanned',
+              warnings: scannedResult.warnings ?? [],
+            };
+          });
+          const combinedResult = buildSubmissionScanResultFromFileStates(next);
+          setScanResult(combinedResult);
+          if (combinedResult && typeof combinedResult.pageCount === 'number' && combinedResult.pageCount > 0) {
+            setSubmission((prevSubmission) => ({
+              ...prevSubmission,
+              pageCount: combinedResult.pageCount ?? prevSubmission.pageCount,
+            }));
+          }
+          if (combinedResult) {
+            setScanReview(
+              buildScanReviewState({
+                colorModes: catalog.colorModes,
+                currentColorModeCode: settings.colorModeCode,
+                fallbackPageCount: Math.max(1, submission.fileNames.length),
+                fileNames: submission.fileNames,
+                result: combinedResult,
+              }),
+            );
+          }
+          return next;
+        });
       } catch (error) {
         if (uploadScanSequenceRef.current !== scanSequence) {
           return;
         }
 
-        setScanResult(null);
         setScanRequired(true);
         setScanError(
           error instanceof Error
             ? error.message
             : 'We could not scan this file automatically. Please review it manually.',
         );
-        setScanReview(null);
+        setFileScanStates((prev) =>
+          prev.map((state, index) =>
+            filesToScanIndexes.includes(index) ? { ...state, status: 'error' } : state,
+          ),
+        );
       } finally {
         if (uploadScanSequenceRef.current === scanSequence) {
           setIsScanningFiles(false);
@@ -463,11 +768,11 @@ export const CreateOrder = () => {
     await scanPromise;
   }, [
     catalog.colorModes,
+    fileScanStates,
+    filesToScanIndexes,
     isUploadSubmission,
     settings.colorModeCode,
-    submission.files,
-    submission.fileNames,
-    submission.storedFiles,
+    submission,
   ]);
 
   const canProceedFromStepOne =
@@ -560,6 +865,18 @@ export const CreateOrder = () => {
         files: [...prev.files, ...uniqueSelectedFiles],
         storedFiles: [...prev.storedFiles, ...uploadedFiles],
       }));
+      setFileScanStates((prev) => [
+        ...prev,
+        ...uniqueSelectedFiles.map<UploadFileScanState>((file) => ({
+          colorModeCode: 'unknown',
+          colorStatus: 'unavailable',
+          fileName: file.name,
+          pageCount: undefined,
+          pageCountStatus: 'needs_review',
+          status: 'pending',
+          warnings: [],
+        })),
+      ]);
     } catch (error) {
       setStorageUploadError(
         error instanceof Error
@@ -572,18 +889,46 @@ export const CreateOrder = () => {
     }
   };
 
-  const handleRemoveSelectedFile = (indexToRemove: number) => {
+  const handleRemoveSelectedFile = (indexToRemove: number, keepReviewOpen = false) => {
     const remainingFiles = submission.files.filter((_, index) => index !== indexToRemove);
-    resetUploadScanState();
+    if (keepReviewOpen) {
+      uploadScanSequenceRef.current += 1;
+      uploadScanPromiseRef.current = null;
+      setIsScanningFiles(false);
+      setScanError('');
+      setIsCountdownInitializing(false);
+      setRemainingSeconds(null);
+    } else {
+      resetUploadScanState();
+    }
     setStorageUploadError('');
     setScanRequired(remainingFiles.length > 0 && isUploadSubmission);
+    const nextFileNames = submission.fileNames.filter((_, index) => index !== indexToRemove);
+    const nextFileScanStates = fileScanStates.filter((_, index) => index !== indexToRemove);
     setSubmission((prev) => ({
       ...prev,
-      fileNames: prev.fileNames.filter((_, index) => index !== indexToRemove),
+      fileNames: nextFileNames,
       files: prev.files.filter((_, index) => index !== indexToRemove),
       pageCount: remainingFiles.length > 0 ? Math.max(1, remainingFiles.length) : 1,
       storedFiles: prev.storedFiles.filter((_, index) => index !== indexToRemove),
     }));
+    setFileScanStates(nextFileScanStates);
+    if (keepReviewOpen) {
+      const nextCombinedResult = buildSubmissionScanResultFromFileStates(nextFileScanStates);
+      if (nextCombinedResult && nextFileNames.length > 0) {
+        setScanReview(
+          buildScanReviewState({
+            colorModes: catalog.colorModes,
+            currentColorModeCode: settings.colorModeCode,
+            fallbackPageCount: Math.max(1, nextFileNames.length),
+            fileNames: nextFileNames,
+            result: nextCombinedResult,
+          }),
+        );
+      } else {
+        setScanReview(null);
+      }
+    }
   };
 
   const handleClearSelectedFiles = () => {
@@ -597,6 +942,8 @@ export const CreateOrder = () => {
       pageCount: 1,
       storedFiles: [],
     }));
+    setFileScanStates([]);
+    setLatestScannedPages(0);
   };
 
   const handleApplyScanReview = () => {
@@ -619,6 +966,11 @@ export const CreateOrder = () => {
       ...prev,
       pageCount: Math.max(1, scanReview.pageCount),
     }));
+    setFileScanStates((prev) =>
+      prev.map((fileState) =>
+        fileState.status === 'scanned' ? { ...fileState, status: 'confirmed' } : fileState,
+      ),
+    );
     setScanReview(null);
     setStep(2);
   };
@@ -677,7 +1029,8 @@ export const CreateOrder = () => {
       isUploadingFiles ||
       isScanningFiles ||
       Boolean(scanError) ||
-      submission.storedFiles.length === 0
+      submission.storedFiles.length === 0 ||
+      filesToScanIndexes.length === 0
     ) {
       return;
     }
@@ -691,6 +1044,7 @@ export const CreateOrder = () => {
     scanError,
     scanRequired,
     submission.storedFiles.length,
+    filesToScanIndexes.length,
   ]);
 
   const handleSubmit = async () => {
@@ -949,7 +1303,7 @@ export const CreateOrder = () => {
 
                   <div className="space-y-2">
                     {submission.fileNames.map((fileName, index) => {
-                      const fileScan = scanResult?.fileResults[index];
+                      const fileState = fileScanStates[index];
 
                       return (
                         <div
@@ -967,39 +1321,36 @@ export const CreateOrder = () => {
                             <div className="min-w-0 space-y-1">
                               <p className="break-words text-sm font-semibold text-slate-700 sm:truncate">{fileName}</p>
                               <p className="text-xs text-slate-500">
-                                {isUploadingFiles
+                                {isUploadingFiles && fileState?.status === 'pending'
                                   ? 'Uploading to storage...'
-                                  : isScanningFiles
-                                    ? 'Scanning file details...'
-                                    : scanError && !fileScan
-                                      ? 'Manual page count needed'
-                                    : scanRequired && !fileScan
-                                      ? 'Uploaded to storage'
-                                      : fileScan?.pageCountStatus === 'ready' &&
-                                          typeof fileScan.pageCount === 'number'
-                                        ? `${fileScan.pageCount} page${fileScan.pageCount > 1 ? 's' : ''}`
-                                        : 'Page count needs manual review'}
+                                  : fileState?.status === 'pending'
+                                    ? 'Waiting to scan...'
+                                    : fileState?.status === 'scanning'
+                                      ? 'Scanning...'
+                                      : fileState?.pageCountStatus === 'ready' &&
+                                          typeof fileState.pageCount === 'number'
+                                        ? `${fileState.pageCount} page${fileState.pageCount > 1 ? 's' : ''}`
+                                        : 'Manual page count needed'}
                                 {' | '}
-                                {isUploadingFiles
-                                  ? 'Securing file...'
-                                  : scanError && !fileScan
-                                    ? 'Choose color manually'
-                                  : fileScan?.pageCountStatus === 'ready' &&
-                                      typeof fileScan.pageCount === 'number' &&
-                                      scanRequired &&
-                                      !isScanningFiles
-                                    ? 'Ready to scan on Next'
-                                    : isScanningFiles
-                                      ? 'Checking color...'
-                                      : scanRequired && !fileScan
-                                        ? 'Ready to scan on Next'
-                                        : fileScan?.colorStatus === 'ready' &&
-                                            fileScan?.colorModeCode === 'colored'
-                                          ? 'Colored'
-                                          : fileScan?.colorStatus === 'ready' &&
-                                              fileScan?.colorModeCode === 'bw'
-                                            ? 'Black and White'
-                                            : 'Color needs manual review'}
+                                {fileState?.status === 'pending'
+                                  ? 'Waiting to scan...'
+                                  : fileState?.status === 'scanning'
+                                    ? 'Scanning...'
+                                    : fileState?.colorStatus === 'ready' &&
+                                        fileState?.colorModeCode === 'colored'
+                                      ? 'Colored'
+                                      : fileState?.colorStatus === 'ready' &&
+                                          fileState?.colorModeCode === 'bw'
+                                        ? 'Black and White'
+                                        : 'Choose color manually'}
+                                {' | '}
+                                {fileState?.status === 'scanned' || fileState?.status === 'confirmed'
+                                  ? 'Scanned'
+                                  : fileState?.status === 'scanning'
+                                    ? 'Scanning...'
+                                    : fileState?.status === 'error'
+                                      ? 'Error'
+                                      : 'Waiting to scan...'}
                               </p>
                             </div>
                           </div>
@@ -1619,11 +1970,11 @@ export const CreateOrder = () => {
                       Scan In Progress
                     </p>
                     <h3 className="ui-display text-xl text-slate-950 sm:text-[2rem]">
-                      Getting your file ready...
+                      Scanning newly added files...
                     </h3>
                     <p className="max-w-xl text-[13px] leading-relaxed text-slate-600 sm:text-sm">
-                      We&apos;re checking the pages, color, and print rate before showing your
-                      review card.
+                      We&apos;re checking pages and color for only the new files before refreshing
+                      your review card.
                     </p>
                   </div>
                 </div>
@@ -1632,8 +1983,13 @@ export const CreateOrder = () => {
                   <div className="flex flex-col gap-2 sm:flex-row sm:items-center sm:justify-between">
                     <p className="text-sm font-bold text-slate-900">Scan progress</p>
                     <span className="ui-brand-soft-shadow inline-flex w-fit items-center rounded-full border border-[var(--site-border)] bg-white/90 px-3 py-1 text-xs font-bold text-[var(--site-primary)]">
-                      {submission.fileNames.length} file{submission.fileNames.length > 1 ? 's' : ''}{' '}
-                      in queue
+                      {filesToScan.length} new file{filesToScan.length > 1 ? 's' : ''} in queue
+                    </span>
+                  </div>
+                  <div className="mt-3">
+                    <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-[var(--site-border)] bg-white/95 px-3 py-1 text-xs font-semibold text-[var(--site-primary-strong)]">
+                      <Clock3 className="h-3.5 w-3.5 text-[var(--site-primary)]" />
+                      {scanCountdownText || 'Estimating scan time...'}
                     </span>
                   </div>
 
@@ -1686,10 +2042,16 @@ export const CreateOrder = () => {
                   Preparing
                 </p>
                 <h4 className="ui-display mt-2 text-lg sm:text-xl">Your review card is almost ready</h4>
-                    <p className="mt-2 text-[13px] leading-relaxed text-slate-600 sm:text-sm">
-                      A quick summary is on the way so you can confirm the scan before moving to
-                      the print setup stage.
-                    </p>
+                <p className="mt-2 text-[13px] leading-relaxed text-slate-600 sm:text-sm">
+                  A quick summary is on the way so you can confirm the scan before moving to the
+                  print setup stage.
+                </p>
+                <div className="mt-3">
+                  <span className="inline-flex w-fit items-center gap-1.5 rounded-full border border-[var(--site-border)] bg-white/95 px-3 py-1 text-[11px] font-semibold text-[var(--site-primary-strong)] sm:text-xs">
+                    <Clock3 className="h-3.5 w-3.5 text-[var(--site-primary)]" />
+                    {scanEtaText || 'ETA: --:--'}
+                  </span>
+                </div>
 
                 <div className="mt-4 space-y-2.5 sm:mt-5 sm:space-y-3">
                   {[
@@ -1723,7 +2085,7 @@ export const CreateOrder = () => {
                     Current File
                   </p>
                   <p className="mt-2 break-words text-[13px] font-semibold leading-relaxed text-slate-900 sm:text-sm">
-                    {submission.fileNames[submission.fileNames.length - 1] || 'Your upload'}
+                    {filesToScan[filesToScan.length - 1] || 'Your upload'}
                   </p>
                 </div>
               </div>
@@ -1765,9 +2127,20 @@ export const CreateOrder = () => {
                 {scanReview.fileNames.length} file{scanReview.fileNames.length > 1 ? 's' : ''}{' '}
                 ready for review
               </p>
-              <p className="mt-1 break-words text-xs text-slate-500">
-                {summarizeLimitedFiles(scanReview.fileNames, 3)}
-              </p>
+              <p className="mt-1 text-xs text-slate-500">Click a file below to remove it from this order.</p>
+              <div className="mt-3 space-y-2">
+                {submission.fileNames.map((fileName, index) => (
+                  <button
+                    key={`scan-review-file-${fileName}-${index}`}
+                    type="button"
+                    onClick={() => handleRemoveSelectedFile(index, true)}
+                    className="flex w-full items-center justify-between rounded-xl border border-slate-200 bg-white px-3 py-2 text-left hover:border-rose-200 hover:bg-rose-50"
+                  >
+                    <span className="min-w-0 truncate text-xs font-semibold text-slate-700">{fileName}</span>
+                    <span className="ml-3 shrink-0 text-[11px] font-bold text-rose-600">Remove</span>
+                  </button>
+                ))}
+              </div>
             </div>
 
             <div className="mt-4 grid gap-3 sm:mt-5 sm:gap-4 lg:grid-cols-[minmax(0,1.25fr)_minmax(0,0.95fr)]">
@@ -1795,11 +2168,11 @@ export const CreateOrder = () => {
                   </div>
                   <div className="mt-4 rounded-[1.45rem] border border-[var(--site-border)] bg-[linear-gradient(135deg,#f9fbff_0%,#eef5ff_100%)] px-4 py-4 sm:rounded-[1.75rem] sm:px-5">
                     <p className="text-[11px] font-black uppercase tracking-[0.28em] text-[var(--site-primary)]">
-                      {scanReview.pageDetected ? 'Auto page count' : 'Page count estimate'}
+                      New file scanned pages
                     </p>
                     {scanReview.pageDetected ? (
                       <p className="ui-metric mt-2 text-[2rem] leading-none text-slate-950 sm:text-4xl">
-                        {scanReview.pageCount}
+                        {latestScannedPages > 0 ? latestScannedPages : scanReview.pageCount}
                       </p>
                     ) : (
                       <input
@@ -1822,7 +2195,7 @@ export const CreateOrder = () => {
                     )}
                     <p className="mt-1 text-xs text-slate-500">
                       {scanReview.pageDetected
-                        ? `${scanReview.pageCount === 1 ? 'Page' : 'Pages'} found for ${scanReview.fileNames.length === 1 ? 'this file.' : 'these files.'}`
+                        ? 'This is the page count detected from the newly scanned file queue.'
                         : 'Estimated from the uploaded file. Adjust this count before continuing if the document should print more or fewer pages.'}
                     </p>
                   </div>
@@ -1888,7 +2261,13 @@ export const CreateOrder = () => {
                 </p>
                 <div className="mt-4 space-y-3 text-sm text-slate-700 sm:mt-5">
                   <div className="flex items-start justify-between gap-3">
-                    <span className="text-slate-500">Pages</span>
+                    <span className="text-slate-500">New file scanned pages</span>
+                    <span className="text-right font-bold">
+                      {latestScannedPages > 0 ? latestScannedPages : scanReview.pageCount}
+                    </span>
+                  </div>
+                  <div className="flex items-start justify-between gap-3">
+                    <span className="text-slate-500">Total page count</span>
                     <span className="text-right font-bold">{scanReview.pageCount}</span>
                   </div>
                   <div className="flex items-start justify-between gap-3">

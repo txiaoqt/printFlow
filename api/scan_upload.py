@@ -622,18 +622,6 @@ def create_manual_review_result(file_name: str, warning: str | None = None) -> d
 
 def scan_pdf(file_name: str, data: bytes) -> dict:
     source = data.decode("latin1", errors="ignore").replace("\x00", "")
-    page_count = count_pdf_pages(source)
-    color_mode = detect_pdf_color_mode(source)
-
-    if isinstance(page_count, int) and color_mode in {"colored", "bw"}:
-        return {
-            "colorModeCode": color_mode,
-            "colorStatus": "ready",
-            "fileName": file_name,
-            "pageCount": page_count,
-            "pageCountStatus": "ready",
-        }
-
     if fitz is not None:
         try:
             result = analyze_pdf_bytes(
@@ -646,6 +634,8 @@ def scan_pdf(file_name: str, data: bytes) -> dict:
         except Exception as exc:
             debug_log(f"[scan_upload] PDF exact scan fallback failed file={file_name!r} error={exc!r}")
 
+    page_count = count_pdf_pages(source)
+    color_mode = detect_pdf_color_mode(source)
     return {
         "colorModeCode": color_mode,
         "colorStatus": "needs_review" if color_mode == "unknown" else "ready",
